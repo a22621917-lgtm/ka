@@ -6,6 +6,7 @@ import {
   ChevronUp,
   Copy,
   Download,
+  Headphones,
   Link2,
   MessageSquare,
   RotateCw,
@@ -34,6 +35,8 @@ interface StreamFormat {
   height: number;
   hasAudio: boolean;
   codecScore?: number;
+  bitrate?: number;
+  isAudioOnly?: boolean;
   clientKey?: string;
 }
 
@@ -48,6 +51,7 @@ interface StreamInfo {
   };
   combined: StreamFormat[];
   hqList: StreamFormat[];
+  audioList: StreamFormat[];
   hlsManifestUrl: string;
   diag?: string;
 }
@@ -88,7 +92,7 @@ interface ChannelInfo {
 }
 
 type CategoryKey = 'trend' | 'music' | 'gaming' | 'anime' | 'live' | 'tech';
-type StreamMode = 'normal' | 'hq';
+type StreamMode = 'normal' | 'hq' | 'audio';
 
 interface HistoryEntry {
   view: 'feed' | 'watch' | 'channel';
@@ -981,7 +985,9 @@ export default function App() {
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioOnlyRef = useRef<HTMLAudioElement | null>(null);
   const activeAudioUrlRef = useRef<string>('');
+  const resumeTimeRef = useRef<number>(0);
   const watchReqTokenRef = useRef<number>(0);
   const channelReqTokenRef = useRef<number>(0);
   const relatedSentinelRef = useRef<HTMLDivElement | null>(null);
@@ -1261,6 +1267,13 @@ export default function App() {
       const targetRegKey = opts?.regKey ?? regionKey;
       const reg = REGION_META[targetRegKey] || REGION_META['JP|ja'];
 
+      try {
+        videoRef.current?.pause();
+        audioRef.current?.pause();
+        audioOnlyRef.current?.pause();
+      } catch {
+        // ignore
+      }
       setView('feed');
       setCategory(targetCat);
       setActiveQuery(targetQ);
@@ -1390,6 +1403,43 @@ export default function App() {
         const m = String(f.mimeType || '');
         return m.startsWith('audio/') && canBrowserPlayAudio(m);
       });
+      const rankedAudioRaw = audioTracks
+        .map((f) => {
+          const m = String(f.mimeType || '').toLowerCase();
+          const bitrate = Number(f.bitrate || f.averageBitrate || 0);
+          const kbps = bitrate > 0 ? Math.round(bitrate / 1000) : 0;
+          const isMp4 = m.includes('mp4a') || m.includes('mp4');
+          const codecLabel = m.includes('mp4a')
+            ? 'AAC'
+            : m.includes('opus')
+              ? 'Opus'
+              : isMp4
+                ? 'M4A'
+                : 'Audio';
+          const label = kbps > 0 ? `${kbps}kbps (${codecLabel})` : codecLabel;
+          const score = bitrate + (isMp4 ? 15000 : 0);
+          return {
+            url: String(f.url),
+            audioUrl: '',
+            label,
+            height: 0,
+            hasAudio: true,
+            codecScore: score,
+            bitrate: kbps,
+            isAudioOnly: true,
+            clientKey,
+          } as StreamFormat;
+        })
+        .sort((a, b) => (b.codecScore ?? 0) - (a.codecScore ?? 0));
+
+      const audioByLabel = new Map<string, StreamFormat>();
+      for (const track of rankedAudioRaw) {
+        if (!audioByLabel.has(track.label)) {
+          audioByLabel.set(track.label, track);
+        }
+      }
+      const audioList = Array.from(audioByLabel.values());
+
       const bestAudio =
         audioTracks.find((f) => String(f.mimeType || '').includes('mp4a')) ||
         audioTracks.find((f) => String(f.mimeType || '').includes('mp4')) ||
@@ -1426,6 +1476,7 @@ export default function App() {
         videoDetails: (p.videoDetails || {}) as StreamInfo['videoDetails'],
         combined,
         hqList,
+        audioList,
         hlsManifestUrl: String(sd.hlsManifestUrl || ''),
       };
     },
@@ -1512,6 +1563,7 @@ export default function App() {
         combinedOk?: boolean;
         hqTopOk?: boolean;
         hqLowOk?: boolean;
+        hqAudioOk?: boolean;
         hlsOk?: boolean;
         status?: string;
       };
@@ -1550,6 +1602,7 @@ export default function App() {
             !parsed ||
             (parsed.combined.length === 0 &&
               parsed.hqList.length === 0 &&
+              parsed.audioList.length === 0 &&
               !parsed.hlsManifestUrl)
           ) {
             diag.push(`${tag}:${status}`);
@@ -1569,6 +1622,8 @@ export default function App() {
               })
             );
           }
+          const audioProbeUrl =
+            parsed.hqList[0]?.audioUrl || parsed.audioList[0]?.url || '';
           if (parsed.hqList.length > 0) {
             probes.push(
               probeRangeUrl(parsed.hqList[0].url).then((ok) => {
@@ -1585,13 +1640,15 @@ export default function App() {
                 })
               );
             }
-            if (parsed.hqList[0].audioUrl) {
-              probes.push(
-                probeRangeUrl(parsed.hqList[0].audioUrl).then((ok) => {
-                  hqAudioOk = ok;
-                })
-              );
-            }
+          }
+          if (audioProbeUrl) {
+            probes.push(
+              probeRangeUrl(audioProbeUrl).then((ok) => {
+                hqAudioOk = ok;
+              })
+            );
+          } else if (parsed.audioList.length === 0) {
+            hqAudioOk = false;
           }
           if (nativeHls && parsed.hlsManifestUrl) {
             probes.push(
@@ -1605,6 +1662,7 @@ export default function App() {
           parsed.combinedOk = combinedOk;
           parsed.hqTopOk = hqTopOk && hqAudioOk;
           parsed.hqLowOk = (hqTopOk || hqLowOk) && hqAudioOk;
+          parsed.hqAudioOk = hqAudioOk;
           parsed.hlsOk = hlsOk;
           const anyHqOk = parsed.hqTopOk || parsed.hqLowOk;
           diag.push(
@@ -1640,7 +1698,7 @@ export default function App() {
         results.some((r) => r.combinedOk || (nativeHls && r.hlsOk));
       const hasVerifiedAny = () =>
         results.some(
-          (r) => r.combinedOk || r.hqTopOk || r.hqLowOk || (nativeHls && r.hlsOk)
+          (r) => r.combinedOk || r.hqTopOk || r.hqLowOk || r.hqAudioOk || (nativeHls && r.hlsOk)
         );
 
       // Wave 2: Extended client fallbacks if no verified mux/HLS yet
@@ -1673,6 +1731,7 @@ export default function App() {
           videoDetails: {},
           combined: [],
           hqList: [],
+          audioList: [],
           hlsManifestUrl: '',
           diag: diag.join(' / '),
         };
@@ -1784,19 +1843,28 @@ export default function App() {
         ...unverifiedCombined
       );
 
+      const verifiedAudio: StreamFormat[] = [];
+      const unverifiedAudio: StreamFormat[] = [];
+      for (const r of results) {
+        if (r.hqAudioOk) verifiedAudio.push(...r.audioList);
+        else unverifiedAudio.push(...r.audioList);
+      }
+
       const normalList = dedupeFormats(normalRaw);
       const finalHqList = dedupeFormats(hqRaw);
+      const finalAudioList = dedupeFormats([...verifiedAudio, ...unverifiedAudio]);
 
       return {
         clientKey:
           (
             results.find(
-              (r) => r.combinedOk || r.hqTopOk || r.hqLowOk || r.hlsOk
+              (r) => r.combinedOk || r.hqTopOk || r.hqLowOk || r.hqAudioOk || r.hlsOk
             ) || results[0]
           ).clientKey || 'VISIONOS',
         videoDetails: bestDetails,
         combined: normalList,
         hqList: finalHqList,
+        audioList: finalAudioList,
         hlsManifestUrl: bestHls,
         diag: diag.join(' / '),
       };
@@ -1821,11 +1889,18 @@ export default function App() {
     (fmt: StreamFormat) => {
       const v = videoRef.current;
       const a = audioRef.current;
+      const ao = audioOnlyRef.current;
       if (!v || !a || !fmt?.url) return;
       setStreamError('');
+      if (ao) {
+        ao.pause();
+        ao.removeAttribute('src');
+      }
       v.setAttribute('referrerpolicy', 'no-referrer');
       a.setAttribute('referrerpolicy', 'no-referrer');
-      const cur = v.currentTime || 0;
+      const cur =
+        resumeTimeRef.current > 0 ? resumeTimeRef.current : v.currentTime || 0;
+      resumeTimeRef.current = 0;
       activeAudioUrlRef.current = fmt.audioUrl || '';
       v.src = fmt.url;
       if (fmt.audioUrl) {
@@ -1840,6 +1915,33 @@ export default function App() {
         v.muted = true;
         v.play().catch(() => {});
       });
+    },
+    [safeSetTime]
+  );
+
+  const playAudioOnlyTrack = useCallback(
+    (fmt: StreamFormat) => {
+      const v = videoRef.current;
+      const a = audioRef.current;
+      const ao = audioOnlyRef.current;
+      if (!ao || !fmt?.url) return;
+      setStreamError('');
+      const cur =
+        resumeTimeRef.current > 0 ? resumeTimeRef.current : ao.currentTime || 0;
+      resumeTimeRef.current = 0;
+      activeAudioUrlRef.current = '';
+      if (v) {
+        v.pause();
+        v.removeAttribute('src');
+      }
+      if (a) {
+        a.pause();
+        a.removeAttribute('src');
+      }
+      ao.setAttribute('referrerpolicy', 'no-referrer');
+      ao.src = fmt.url;
+      safeSetTime(ao, cur);
+      ao.play().catch(() => {});
     },
     [safeSetTime]
   );
@@ -1875,6 +1977,7 @@ export default function App() {
       try {
         videoRef.current?.pause();
         audioRef.current?.pause();
+        audioOnlyRef.current?.pause();
       } catch {
         // ignore
       }
@@ -1985,6 +2088,17 @@ export default function App() {
       }
 
       const token = ++watchReqTokenRef.current;
+      try {
+        videoRef.current?.pause();
+        videoRef.current?.removeAttribute('src');
+        audioRef.current?.pause();
+        audioRef.current?.removeAttribute('src');
+        audioOnlyRef.current?.pause();
+        audioOnlyRef.current?.removeAttribute('src');
+      } catch {
+        // ignore
+      }
+      resumeTimeRef.current = 0;
       setView('watch');
       setVideoId(vid);
       setWatchLoading(true);
@@ -2037,6 +2151,10 @@ export default function App() {
           setPlaySeq((s) => s + 1);
         } else if (info && info.hqList.length > 0) {
           setStreamMode('hq');
+          setSelectedQualIdx(0);
+          setPlaySeq((s) => s + 1);
+        } else if (info && info.audioList.length > 0) {
+          setStreamMode('audio');
           setSelectedQualIdx(0);
           setPlaySeq((s) => s + 1);
         } else {
@@ -2345,7 +2463,7 @@ export default function App() {
     };
   }, [channelNextToken, loadMoreChannelVideos, view]);
 
-  // Sync video playback when mode/quality/streamInfo changes
+  // Sync video/audio playback when mode/quality/streamInfo changes
   useEffect(() => {
     if (view !== 'watch' || !streamInfo) return;
     if (streamMode === 'normal') {
@@ -2364,8 +2482,20 @@ export default function App() {
       if (streamInfo.hqList[selectedQualIdx]) {
         playDirectTrack(streamInfo.hqList[selectedQualIdx]);
       }
+    } else if (streamMode === 'audio') {
+      if (streamInfo.audioList[selectedQualIdx]) {
+        playAudioOnlyTrack(streamInfo.audioList[selectedQualIdx]);
+      }
     }
-  }, [playDirectTrack, playSeq, selectedQualIdx, streamInfo, streamMode, view]);
+  }, [
+    playAudioOnlyTrack,
+    playDirectTrack,
+    playSeq,
+    selectedQualIdx,
+    streamInfo,
+    streamMode,
+    view,
+  ]);
 
   // Initial load
   useEffect(() => {
@@ -2375,21 +2505,36 @@ export default function App() {
 
   const handleModeSwitch = (mode: StreamMode) => {
     setStreamError('');
+    const currentPos =
+      streamMode === 'audio'
+        ? audioOnlyRef.current?.currentTime || 0
+        : videoRef.current?.currentTime || 0;
     if (mode === 'normal') {
       if (streamInfo && (streamInfo.combined.length > 0 || streamInfo.hlsManifestUrl)) {
+        resumeTimeRef.current = currentPos;
         setStreamMode('normal');
         setSelectedQualIdx(0);
         setPlaySeq((s) => s + 1);
       } else {
         showToast('通常ストリームが利用できない動画です');
       }
-    } else {
+    } else if (mode === 'hq') {
       if (streamInfo && streamInfo.hqList.length > 0) {
+        resumeTimeRef.current = currentPos;
         setStreamMode('hq');
         setSelectedQualIdx(0);
         setPlaySeq((s) => s + 1);
       } else {
         showToast('高画質ストリームが利用できない動画です');
+      }
+    } else {
+      if (streamInfo && streamInfo.audioList.length > 0) {
+        resumeTimeRef.current = currentPos;
+        setStreamMode('audio');
+        setSelectedQualIdx(0);
+        setPlaySeq((s) => s + 1);
+      } else {
+        showToast('音声ストリームが利用できない動画です');
       }
     }
   };
@@ -2440,7 +2585,9 @@ export default function App() {
       ? streamInfo?.combined || []
       : streamMode === 'hq'
         ? streamInfo?.hqList || []
-        : [];
+        : streamMode === 'audio'
+          ? streamInfo?.audioList || []
+          : [];
 
   return (
     <div className="min-h-screen bg-[#0f141b] text-[#f1f5f9]">
@@ -2921,14 +3068,14 @@ export default function App() {
           /* Watch View */
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start">
             <div>
-              {/* Video Player Box */}
+              {/* Video / Audio Player Box */}
               <div className="relative w-full aspect-video bg-black rounded-xl overflow-hidden border border-white/[0.08]">
                 <video
                   ref={videoRef}
                   controls
                   autoPlay
                   playsInline
-                  className="w-full h-full bg-black block"
+                  className={streamMode === 'audio' ? 'hidden' : 'w-full h-full bg-black block'}
                   onPlay={() => {
                     const v = videoRef.current;
                     const a = audioRef.current;
@@ -2973,7 +3120,7 @@ export default function App() {
                     }
                   }}
                   onError={() => {
-                    if (!streamInfo) return;
+                    if (!streamInfo || streamMode === 'audio') return;
                     const list =
                       streamMode === 'normal'
                         ? streamInfo.combined
@@ -3010,7 +3157,7 @@ export default function App() {
                   ref={audioRef}
                   className="hidden"
                   onError={() => {
-                    if (!activeAudioUrlRef.current || !streamInfo) return;
+                    if (!activeAudioUrlRef.current || !streamInfo || streamMode === 'audio') return;
                     const list =
                       streamMode === 'normal'
                         ? streamInfo.combined
@@ -3021,6 +3168,71 @@ export default function App() {
                     }
                   }}
                 />
+
+                {/* Audio-only stream stage */}
+                <div
+                  className={
+                    streamMode === 'audio'
+                      ? 'absolute inset-0 bg-[#0a0e14] flex flex-col justify-between p-3 sm:p-4'
+                      : 'hidden'
+                  }
+                >
+                  {videoId && (
+                    <Base64Img
+                      src={`https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`}
+                      alt={watchTitle}
+                      fallbackVideoId={videoId}
+                      fetchImage={fetchImageBase64}
+                      className="absolute inset-0 w-full h-full object-cover opacity-25 blur-sm scale-105 pointer-events-none"
+                    />
+                  )}
+                  <div className="relative z-10 flex items-center gap-3 sm:gap-4 my-auto">
+                    <div className="relative w-24 sm:w-36 aspect-video rounded-lg overflow-hidden bg-[#141a24] border border-white/[0.14] shrink-0 shadow-lg">
+                      {videoId && (
+                        <Base64Img
+                          src={`https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`}
+                          alt={watchTitle}
+                          fallbackVideoId={videoId}
+                          fetchImage={fetchImageBase64}
+                          className="absolute inset-0 w-full h-full object-cover block"
+                        />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#ff7b1c] mb-1">
+                        <Headphones className="w-3.5 h-3.5" />
+                        <span>音声ストリーム再生中</span>
+                      </div>
+                      <p className="text-xs sm:text-sm font-bold text-[#f1f5f9] line-clamp-2">
+                        {watchTitle}
+                      </p>
+                      <p className="text-[11px] sm:text-xs text-[#94a3b8] mt-1 truncate">
+                        {streamInfo?.audioList[selectedQualIdx]?.label || '音声トラック'}
+                      </p>
+                    </div>
+                  </div>
+                  <audio
+                    ref={audioOnlyRef}
+                    controls
+                    autoPlay
+                    className="relative z-10 w-full h-10"
+                    onError={() => {
+                      if (streamMode !== 'audio' || !streamInfo) return;
+                      const nextIdx = selectedQualIdx + 1;
+                      if (nextIdx < streamInfo.audioList.length) {
+                        setSelectedQualIdx(nextIdx);
+                        return;
+                      }
+                      const errCode = audioOnlyRef.current?.error?.code || 0;
+                      const diagText = streamInfo.diag
+                        ? ` [${streamInfo.diag} / aErr:${errCode}]`
+                        : '';
+                      setStreamError(
+                        `音声ストリームの読み込みに失敗しました。再取得ボタンをお試しください。${diagText}`
+                      );
+                    }}
+                  />
+                </div>
               </div>
 
               {/* Stream Switcher Buttons */}
@@ -3046,6 +3258,17 @@ export default function App() {
                   }`}
                 >
                   高画質ストリーム
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleModeSwitch('audio')}
+                  className={`h-10 px-3.5 rounded-[10px] text-[13.5px] font-semibold border transition-colors whitespace-nowrap cursor-pointer ${
+                    streamMode === 'audio'
+                      ? 'bg-[#ff7b1c] text-[#111827] border-[#ff7b1c]'
+                      : 'bg-[#18202c] text-[#94a3b8] border-white/[0.08] hover:bg-[#273245] hover:text-[#f1f5f9]'
+                  }`}
+                >
+                  音声ストリーム
                 </button>
               </div>
 
@@ -3094,7 +3317,7 @@ export default function App() {
               <div className="mt-3.5 bg-[#18202c] border border-white/[0.08] rounded-xl p-3 flex flex-col gap-2.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[13px] font-semibold text-[#94a3b8]">
-                    画質:
+                    {streamMode === 'audio' ? '音質:' : '画質:'}
                   </span>
                   <select
                     value={selectedQualIdx}
