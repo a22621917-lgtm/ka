@@ -215,49 +215,7 @@ function getClients(gl: string, hl: string) {
       hl,
       gl,
     },
-    VISIONOS: {
-      clientName: 'VISIONOS',
-      clientVersion: '1.02',
-      deviceMake: 'Apple',
-      deviceModel: 'RealityDevice17,1',
-      osName: 'visionOS',
-      osVersion: '26.5.23O471',
-      hl,
-      gl,
-    },
-    VISIONOS_ALT: {
-      clientName: 'VISIONOS',
-      clientVersion: '0.1',
-      deviceMake: 'Apple',
-      deviceModel: 'RealityDevice14,1',
-      osName: 'visionOS',
-      osVersion: '1.0',
-      hl,
-      gl,
-    },
     ANDROID_VR: {
-      clientName: 'ANDROID_VR',
-      clientVersion: '1.71.26',
-      androidSdkVersion: 32,
-      osName: 'Android',
-      osVersion: '12L',
-      deviceMake: 'Oculus',
-      deviceModel: 'Quest 3',
-      hl,
-      gl,
-    },
-    ANDROID_VR_ALT: {
-      clientName: 'ANDROID_VR',
-      clientVersion: '1.65.10',
-      androidSdkVersion: 32,
-      osName: 'Android',
-      osVersion: '12L',
-      deviceMake: 'Oculus',
-      deviceModel: 'Quest 3',
-      hl,
-      gl,
-    },
-    ANDROID_VR_LEGACY: {
       clientName: 'ANDROID_VR',
       clientVersion: '1.60.19',
       androidSdkVersion: 32,
@@ -268,17 +226,35 @@ function getClients(gl: string, hl: string) {
       hl,
       gl,
     },
-    IOS: {
-      clientName: 'IOS',
-      clientVersion: '20.11.6',
-      deviceMake: 'Apple',
-      deviceModel: 'iPhone16,2',
-      osName: 'iPhone',
-      osVersion: '18.3.2.22D82',
+    ANDROID_VR_ALT: {
+      clientName: 'ANDROID_VR',
+      clientVersion: '1.56.21',
+      androidSdkVersion: 32,
+      osName: 'Android',
+      osVersion: '12L',
+      deviceMake: 'Oculus',
+      deviceModel: 'Quest 3',
       hl,
       gl,
     },
-    IOS_ALT: {
+    ANDROID: {
+      clientName: 'ANDROID',
+      clientVersion: '20.03.35',
+      osName: 'Android',
+      osVersion: '14',
+      androidSdkVersion: 34,
+      hl,
+      gl,
+    },
+    ANDROID_SDKLESS: {
+      clientName: 'ANDROID',
+      clientVersion: '20.10.38',
+      osName: 'Android',
+      osVersion: '15',
+      hl,
+      gl,
+    },
+    IOS: {
       clientName: 'IOS',
       clientVersion: '20.03.02',
       deviceMake: 'Apple',
@@ -288,12 +264,23 @@ function getClients(gl: string, hl: string) {
       hl,
       gl,
     },
-    ANDROID: {
-      clientName: 'ANDROID',
-      clientVersion: '20.10.38',
-      osName: 'Android',
-      osVersion: '15',
-      androidSdkVersion: 35,
+    IOS_ALT: {
+      clientName: 'IOS',
+      clientVersion: '20.11.6',
+      deviceMake: 'Apple',
+      deviceModel: 'iPhone16,2',
+      osName: 'iPhone',
+      osVersion: '18.3.2.22D82',
+      hl,
+      gl,
+    },
+    VISIONOS: {
+      clientName: 'VISIONOS',
+      clientVersion: '1.02',
+      deviceMake: 'Apple',
+      deviceModel: 'RealityDevice17,1',
+      osName: 'visionOS',
+      osVersion: '26.5.23O471',
       hl,
       gl,
     },
@@ -1206,13 +1193,10 @@ export default function App() {
       const clients = getClients(reg.gl, reg.hl);
       const client: Record<string, unknown> = { ...clients[clientKey] };
       if (!opts?.skipVisitorData) {
-        const isWebLike =
-          clientKey === 'WEB' ||
-          clientKey === 'WEB_SAFARI' ||
-          clientKey === 'MWEB';
         const savedVd =
           visitorDataByClientRef.current[clientKey] ||
-          (isWebLike ? visitorDataByClientRef.current.WEB : '');
+          visitorDataByClientRef.current.WEB ||
+          '';
         if (savedVd && !client.visitorData) {
           client.visitorData = savedVd;
         }
@@ -1223,10 +1207,11 @@ export default function App() {
         !extraPayload.playbackContext &&
         (clientKey === 'WEB' ||
           clientKey === 'WEB_SAFARI' ||
+          clientKey === 'MWEB' ||
           clientKey === 'TVHTML5')
       ) {
         extraPayload.playbackContext = {
-          contentPlaybackContext: { signatureTimestamp: 20500 },
+          contentPlaybackContext: { signatureTimestamp: 20795 },
         };
       }
       const body = { context: { client }, ...extraPayload };
@@ -1417,7 +1402,7 @@ export default function App() {
                 ? 'M4A'
                 : 'Audio';
           const label = kbps > 0 ? `${kbps}kbps (${codecLabel})` : codecLabel;
-          const score = bitrate + (isMp4 ? 15000 : 0);
+          const score = bitrate + (isMp4 ? 1000000 : 0);
           return {
             url: String(f.url),
             audioUrl: '',
@@ -1572,11 +1557,18 @@ export default function App() {
 
       const fetchClient = async (
         clientKey: InnerTubeClientKey,
-        useFreshVisitorId = false
+        forceVisitorId = false
       ): Promise<ClientParsed | null> => {
-        const tag = useFreshVisitorId ? `${clientKey}*` : clientKey;
+        const tag = forceVisitorId ? `${clientKey}*` : clientKey;
         try {
-          if (useFreshVisitorId) {
+          const needsDedicatedVisitor =
+            clientKey === 'ANDROID_VR' ||
+            clientKey === 'ANDROID_VR_ALT' ||
+            clientKey === 'VISIONOS';
+          if (
+            forceVisitorId ||
+            (needsDedicatedVisitor && !visitorDataByClientRef.current[clientKey])
+          ) {
             await ytInnerTube(
               'visitor_id',
               {},
@@ -1585,18 +1577,44 @@ export default function App() {
               { skipVisitorData: true }
             ).catch(() => null);
           }
-          const p = await ytInnerTube(
+
+          let p = await ytInnerTube(
             'player',
             {
               videoId: vid,
               contentCheckOk: true,
               racyCheckOk: true,
             },
-            clientKey,
-            undefined,
-            { skipVisitorData: !useFreshVisitorId && clientKey !== 'WEB' && clientKey !== 'WEB_SAFARI' && clientKey !== 'MWEB' }
+            clientKey
           );
-          const status = p?.playabilityStatus?.status || 'NO_STATUS';
+          let status = p?.playabilityStatus?.status || 'NO_STATUS';
+
+          // If rejected for login/bot check and we haven't refreshed visitor_id yet, refresh once
+          if (
+            !forceVisitorId &&
+            (status === 'LOGIN_REQUIRED' || status === 'UNPLAYABLE')
+          ) {
+            const vRes = await ytInnerTube(
+              'visitor_id',
+              {},
+              clientKey,
+              undefined,
+              { skipVisitorData: true }
+            ).catch(() => null);
+            if (vRes?.responseContext?.visitorData) {
+              p = await ytInnerTube(
+                'player',
+                {
+                  videoId: vid,
+                  contentCheckOk: true,
+                  racyCheckOk: true,
+                },
+                clientKey
+              );
+              status = p?.playabilityStatus?.status || 'NO_STATUS';
+            }
+          }
+
           const parsed = parseClientPlayer(p, clientKey) as ClientParsed | null;
           if (
             !parsed ||
@@ -1623,7 +1641,7 @@ export default function App() {
             );
           }
           const audioProbeUrl =
-            parsed.hqList[0]?.audioUrl || parsed.audioList[0]?.url || '';
+            parsed.audioList[0]?.url || parsed.hqList[0]?.audioUrl || '';
           if (parsed.hqList.length > 0) {
             probes.push(
               probeRangeUrl(parsed.hqList[0].url).then((ok) => {
@@ -1684,44 +1702,42 @@ export default function App() {
         }
       };
 
-      // Wave 1: PO-token-free & modern direct clients
-      const wave1 = await Promise.allSettled(
-        (['VISIONOS', 'ANDROID_VR', 'IOS', 'VISIONOS_ALT', 'ANDROID_VR_ALT'] as const).map(
-          (k) => fetchClient(k, false)
-        )
-      );
-      for (const r of wave1) {
-        if (r.status === 'fulfilled' && r.value) results.push(r.value);
-      }
-
-      const hasVerifiedMuxOrHls = () =>
-        results.some((r) => r.combinedOk || (nativeHls && r.hlsOk));
-      const hasVerifiedAny = () =>
+      const hasVerifiedVideo = () =>
         results.some(
-          (r) => r.combinedOk || r.hqTopOk || r.hqLowOk || r.hqAudioOk || (nativeHls && r.hlsOk)
+          (r) =>
+            r.combinedOk ||
+            r.hqTopOk ||
+            r.hqLowOk ||
+            (nativeHls && r.hlsOk)
+        );
+      const hasVerifiedAudio = () =>
+        results.some(
+          (r) => r.hqAudioOk || r.combinedOk || (nativeHls && r.hlsOk)
         );
 
-      // Wave 2: Extended client fallbacks if no verified mux/HLS yet
-      if (!hasVerifiedMuxOrHls()) {
-        const wave2 = await Promise.allSettled(
-          (['ANDROID_VR_LEGACY', 'IOS_ALT', 'ANDROID', 'TVHTML5', 'WEB_SAFARI', 'MWEB'] as const).map(
-            (k) => fetchClient(k, false)
-          )
-        );
-        for (const r of wave2) {
-          if (r.status === 'fulfilled' && r.value) results.push(r.value);
+      // Step 1: Primary PO-token-free client (ANDROID_VR 1.60.19) — fast single request
+      const vrPrimary = await fetchClient('ANDROID_VR', false);
+      if (vrPrimary) results.push(vrPrimary);
+
+      // Step 2: Only if primary didn't verify both video and audio, query Android / iOS / VR-alt
+      if (!hasVerifiedVideo() || !hasVerifiedAudio()) {
+        for (const k of ['ANDROID', 'ANDROID_VR_ALT', 'IOS', 'VISIONOS'] as const) {
+          const r = await fetchClient(k, false);
+          if (r) results.push(r);
+          if (
+            results.some((x) => (x.combinedOk || x.hqTopOk || (nativeHls && x.hlsOk)) && x.hqAudioOk)
+          ) {
+            break;
+          }
         }
       }
 
-      // Wave 3: Retry with fresh per-client visitor_id if still nothing playable
-      if (!hasVerifiedAny()) {
-        const wave3 = await Promise.allSettled(
-          (['VISIONOS', 'ANDROID_VR', 'IOS'] as const).map((k) =>
-            fetchClient(k, true)
-          )
-        );
-        for (const r of wave3) {
-          if (r.status === 'fulfilled' && r.value) results.push(r.value);
+      // Step 3: Extended fallbacks only if still missing verified playable audio/video
+      if (!hasVerifiedVideo() || !hasVerifiedAudio()) {
+        for (const k of ['ANDROID_SDKLESS', 'IOS_ALT', 'TVHTML5'] as const) {
+          const r = await fetchClient(k, false);
+          if (r) results.push(r);
+          if (hasVerifiedVideo() && hasVerifiedAudio()) break;
         }
       }
 
@@ -1746,17 +1762,14 @@ export default function App() {
       }
 
       const clientOrder = [
-        'VISIONOS',
-        'VISIONOS_ALT',
         'ANDROID_VR',
         'ANDROID_VR_ALT',
-        'ANDROID_VR_LEGACY',
+        'ANDROID',
+        'ANDROID_SDKLESS',
         'IOS',
         'IOS_ALT',
+        'VISIONOS',
         'TVHTML5',
-        'WEB_SAFARI',
-        'MWEB',
-        'ANDROID',
       ];
       results.sort(
         (a, b) =>
@@ -1816,7 +1829,7 @@ export default function App() {
           height: 720,
           hasAudio: true,
           codecScore: 4,
-          clientKey: anyHlsRes?.clientKey || 'VISIONOS',
+          clientKey: anyHlsRes?.clientKey || 'IOS',
         });
       }
       const unverifiedUpTo720 = unverifiedHq.filter(
@@ -1850,9 +1863,58 @@ export default function App() {
         else unverifiedAudio.push(...r.audioList);
       }
 
+      // If pure adaptive audio is blocked (403), verified muxed MP4 (itag 18) and native HLS still play cleanly in <audio>
+      const verifiedMuxAsAudio: StreamFormat[] = verifiedCombined.map((f) => ({
+        ...f,
+        audioUrl: '',
+        label: `標準音声 (${f.label} MP4)`,
+        isAudioOnly: true,
+      }));
+      const unverifiedMuxAsAudio: StreamFormat[] = unverifiedCombined.map((f) => ({
+        ...f,
+        audioUrl: '',
+        label: `標準音声 (${f.label} MP4)`,
+        isAudioOnly: true,
+      }));
+      const verifiedHlsAudio: StreamFormat[] =
+        nativeHls && bestHls && verifiedHlsRes
+          ? [
+              {
+                url: bestHls,
+                audioUrl: '',
+                label: '自動音声 (HLS)',
+                height: 0,
+                hasAudio: true,
+                isAudioOnly: true,
+                clientKey: verifiedHlsRes.clientKey,
+              },
+            ]
+          : [];
+      const unverifiedHlsAudio: StreamFormat[] =
+        nativeHls && bestHls && !verifiedHlsRes
+          ? [
+              {
+                url: bestHls,
+                audioUrl: '',
+                label: '自動音声 (HLS)',
+                height: 0,
+                hasAudio: true,
+                isAudioOnly: true,
+                clientKey: anyHlsRes?.clientKey || 'IOS',
+              },
+            ]
+          : [];
+
       const normalList = dedupeFormats(normalRaw);
       const finalHqList = dedupeFormats(hqRaw);
-      const finalAudioList = dedupeFormats([...verifiedAudio, ...unverifiedAudio]);
+      const finalAudioList = dedupeFormats([
+        ...verifiedAudio,
+        ...verifiedMuxAsAudio,
+        ...verifiedHlsAudio,
+        ...unverifiedAudio,
+        ...unverifiedMuxAsAudio,
+        ...unverifiedHlsAudio,
+      ]);
 
       return {
         clientKey:
@@ -1860,7 +1922,7 @@ export default function App() {
             results.find(
               (r) => r.combinedOk || r.hqTopOk || r.hqLowOk || r.hqAudioOk || r.hlsOk
             ) || results[0]
-          ).clientKey || 'VISIONOS',
+          ).clientKey || 'ANDROID_VR',
         videoDetails: bestDetails,
         combined: normalList,
         hqList: finalHqList,
