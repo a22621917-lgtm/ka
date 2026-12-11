@@ -1,0 +1,6 @@
+{
+  "name": "海斗tube",
+  "description": "外部プロキシ不要・ブラウザ直結型の高速動画プレイヤー",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
