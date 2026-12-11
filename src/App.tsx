@@ -319,10 +319,20 @@ function getText(obj: unknown): string {
 
 function pickThumb(thumbs: unknown, vid: string): string {
   if (Array.isArray(thumbs) && thumbs.length > 0) {
-    const last = thumbs[thumbs.length - 1] as { url?: string };
-    let u = last?.url || '';
-    if (u.startsWith('//')) u = 'https:' + u;
-    if (u) return u;
+    const valid = (thumbs as Array<{ url?: string; width?: number }>)
+      .map((t) => {
+        let u = String(t?.url || '').trim();
+        if (u.startsWith('//')) u = 'https:' + u;
+        return { url: u, width: Number(t?.width || 0) };
+      })
+      .filter((t) => t.url);
+    const jpgs = valid.filter(
+      (t) => !t.url.includes('vi_webp') && !t.url.includes('.webp')
+    );
+    const pool = jpgs.length > 0 ? jpgs : valid;
+    const mid = pool.find((t) => t.width >= 320 && t.width <= 640);
+    if (mid) return mid.url;
+    if (pool[pool.length - 1]?.url) return pool[pool.length - 1].url;
   }
   return vid ? `https://i.ytimg.com/vi/${encodeURIComponent(vid)}/hqdefault.jpg` : '';
 }
@@ -822,52 +832,47 @@ function normalizeImageUrl(raw: string): string {
   return s;
 }
 
+function arrayBufferToBase64DataUrl(buf: ArrayBuffer, contentType?: string | null): string {
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 8192) {
+    bin += String.fromCharCode.apply(
+      null,
+      Array.from(bytes.subarray(i, i + 8192))
+    );
+  }
+  const ctRaw = String(contentType || 'image/jpeg').split(';')[0].trim().toLowerCase();
+  const ct = ctRaw.startsWith('image/') ? ctRaw : 'image/jpeg';
+  return `data:${ct};base64,${btoa(bin)}`;
+}
+
 const Base64Img: React.FC<{
   src?: string;
   alt: string;
   className?: string;
-  eager?: boolean;
-  fetchImage: (url: string) => Promise<string>;
+  fallbackVideoId?: string;
+  fetchImage: (url: string, fallbackVideoId?: string) => Promise<string>;
   fallback?: React.ReactNode;
-}> = ({ src, alt, className = '', eager = false, fetchImage, fallback = null }) => {
+}> = ({ src, alt, className = '', fallbackVideoId, fetchImage, fallback = null }) => {
   const normalized = normalizeImageUrl(src || '');
+  const hqFallbackUrl = fallbackVideoId
+    ? `https://i.ytimg.com/vi/${encodeURIComponent(fallbackVideoId)}/hqdefault.jpg`
+    : '';
+  const effectiveSrc = normalized || hqFallbackUrl;
   const [dataUrl, setDataUrl] = useState<string>('');
   const [failed, setFailed] = useState<boolean>(false);
-  const [shouldLoad, setShouldLoad] = useState<boolean>(eager);
-  const holderRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
     setDataUrl('');
     setFailed(false);
-    setShouldLoad(eager);
-  }, [normalized, eager]);
-
-  useEffect(() => {
-    if (eager || shouldLoad || !normalized) return;
-    const el = holderRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      setShouldLoad(true);
-      return;
-    }
-    const obs = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setShouldLoad(true);
-          obs.disconnect();
-        }
-      },
-      { rootMargin: '320px' }
-    );
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [eager, normalized, shouldLoad]);
-
-  useEffect(() => {
-    if (!normalized || !shouldLoad) return;
+    if (!effectiveSrc) return;
     let cancelled = false;
-    fetchImage(normalized)
+    fetchImage(effectiveSrc, fallbackVideoId)
       .then((res) => {
-        if (!cancelled && res) setDataUrl(res);
+        if (!cancelled) {
+          if (res) setDataUrl(res);
+          else setFailed(true);
+        }
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -875,20 +880,30 @@ const Base64Img: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [fetchImage, normalized, shouldLoad]);
+  }, [effectiveSrc, fallbackVideoId, fetchImage]);
 
-  if (!normalized || failed) {
+  if (!effectiveSrc) {
     return (
-      <span ref={holderRef} className={`inline-flex items-center justify-center ${className}`}>
+      <span className={`inline-flex items-center justify-center ${className}`}>
         {fallback}
       </span>
+    );
+  }
+
+  if (failed) {
+    return (
+      <img
+        src={hqFallbackUrl || effectiveSrc}
+        alt={alt}
+        referrerPolicy="no-referrer"
+        className={className}
+      />
     );
   }
 
   if (!dataUrl) {
     return (
       <span
-        ref={holderRef}
         aria-label={alt}
         className={`block bg-[#111827] animate-pulse ${className}`}
       />
@@ -1013,11 +1028,21 @@ export default function App() {
     "<!DOCTYPE html><html><head><meta name='referrer' content='no-referrer'></he" +
     "ad><body><scr" +
     "ipt>" +
+    "function abToDataUrl(buf, ctRaw) {" +
+    "  const bytes = new Uint8Array(buf);" +
+    "  let bin = '';" +
+    "  for (let i = 0; i < bytes.length; i += 8192) {" +
+    "    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));" +
+    "  }" +
+    "  const ctClean = String(ctRaw || 'image/jpeg').split(';')[0].trim().toLowerCase();" +
+    "  const ct = ctClean.indexOf('image/') === 0 ? ctClean : 'image/jpeg';" +
+    "  return 'data:' + ct + ';base64,' + btoa(bin);" +
+    "}" +
     "window.addEventListener('message', async (ev) => {" +
     "  const d = ev.data;" +
     "  if (!d || d.type !== 'KT_BRIDGE_FETCH') return;" +
     "  try {" +
-    "    const opts = { method: d.method || 'GET', mode: 'cors', credentials: 'omit', cache: d.asDataUrl ? 'default' : 'no-store' };" +
+    "    const opts = { method: d.method || 'GET', mode: 'cors', credentials: 'omit', cache: 'no-store' };" +
     "    if (d.body) {" +
     "      opts.headers = { 'Content-Type': 'text/plain;charset=UTF-8' };" +
     "      opts.body = typeof d.body === 'string' ? d.body : JSON.stringify(d.body);" +
@@ -1025,13 +1050,8 @@ export default function App() {
     "    const r = await fetch(d.url, opts);" +
     "    if (d.asDataUrl) {" +
     "      if (!r.ok) { ev.source.postMessage({ type: 'KT_BRIDGE_RES', id: d.id, ok: false, status: r.status, error: 'HTTP ' + r.status }, '*'); return; }" +
-    "      const blob = await r.blob();" +
-    "      const dataUrl = await new Promise((res, rej) => {" +
-    "        const fr = new FileReader();" +
-    "        fr.onload = () => res(String(fr.result || ''));" +
-    "        fr.onerror = () => rej(new Error('FileReader error'));" +
-    "        fr.readAsDataURL(blob);" +
-    "      });" +
+    "      const ab = await r.arrayBuffer();" +
+    "      const dataUrl = abToDataUrl(ab, r.headers.get('content-type'));" +
     "      ev.source.postMessage({ type: 'KT_BRIDGE_RES', id: d.id, ok: true, status: r.status, dataUrl }, '*');" +
     "      return;" +
     "    }" +
@@ -1085,22 +1105,56 @@ export default function App() {
     []
   );
 
+  const fetchSingleUrlBase64 = useCallback(
+    async (url: string): Promise<string> => {
+      try {
+        const res = await bridgeFetch(url, 'GET', null, 12000, true);
+        const dataUrl = String(res?.dataUrl || '');
+        if (dataUrl.startsWith('data:image/')) return dataUrl;
+      } catch {
+        // try direct CORS fetch from window as backup
+      }
+      const r = await fetch(url, {
+        mode: 'cors',
+        credentials: 'omit',
+        cache: 'no-store',
+        referrerPolicy: 'no-referrer',
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const ab = await r.arrayBuffer();
+      return arrayBufferToBase64DataUrl(ab, r.headers.get('content-type'));
+    },
+    [bridgeFetch]
+  );
+
   const fetchImageBase64 = useCallback(
-    (rawUrl: string): Promise<string> => {
+    (rawUrl: string, fallbackVideoId?: string): Promise<string> => {
       const url = normalizeImageUrl(rawUrl);
-      if (!url) return Promise.resolve('');
-      if (url.startsWith('data:')) return Promise.resolve(url);
-      const cached = imgCacheRef.current.get(url);
+      const fallbackUrl = fallbackVideoId
+        ? `https://i.ytimg.com/vi/${encodeURIComponent(fallbackVideoId)}/hqdefault.jpg`
+        : '';
+      const primary = url || fallbackUrl;
+      if (!primary) return Promise.resolve('');
+      if (primary.startsWith('data:')) return Promise.resolve(primary);
+      const cached = imgCacheRef.current.get(primary);
       if (cached) return Promise.resolve(cached);
-      const inflight = imgInflightRef.current.get(url);
+      const inflight = imgInflightRef.current.get(primary);
       if (inflight) return inflight;
 
       const promise = new Promise<string>((resolve, reject) => {
         const run = async () => {
           imgActiveCountRef.current += 1;
           try {
-            const res = await bridgeFetch(url, 'GET', null, 12000, true);
-            const dataUrl = String(res?.dataUrl || '');
+            let dataUrl = '';
+            try {
+              dataUrl = await fetchSingleUrlBase64(primary);
+            } catch {
+              if (fallbackUrl && fallbackUrl !== primary) {
+                dataUrl = await fetchSingleUrlBase64(fallbackUrl);
+              } else {
+                throw new Error('Image fetch failed');
+              }
+            }
             if (!dataUrl.startsWith('data:')) {
               throw new Error('Invalid base64 image');
             }
@@ -1108,13 +1162,13 @@ export default function App() {
               const oldest = imgCacheRef.current.keys().next().value;
               if (oldest) imgCacheRef.current.delete(oldest);
             }
-            imgCacheRef.current.set(url, dataUrl);
+            imgCacheRef.current.set(primary, dataUrl);
             resolve(dataUrl);
           } catch (err) {
             reject(err);
           } finally {
             imgActiveCountRef.current = Math.max(0, imgActiveCountRef.current - 1);
-            imgInflightRef.current.delete(url);
+            imgInflightRef.current.delete(primary);
             const next = imgTaskQueueRef.current.shift();
             if (next) next();
           }
@@ -1127,10 +1181,10 @@ export default function App() {
         }
       });
 
-      imgInflightRef.current.set(url, promise);
+      imgInflightRef.current.set(primary, promise);
       return promise;
     },
-    [bridgeFetch]
+    [fetchSingleUrlBase64]
   );
 
   const ytInnerTube = useCallback(
@@ -2605,9 +2659,9 @@ export default function App() {
                       <Base64Img
                         src={v.thumbnail}
                         alt={v.title}
-                        eager={idx < 6}
+                        fallbackVideoId={v.videoId}
                         fetchImage={fetchImageBase64}
-                        className="w-full h-full object-cover block"
+                        className="absolute inset-0 w-full h-full object-cover block"
                       />
                       {v.isLive ? (
                         <span className="absolute top-1.5 left-1.5 bg-[#ef4444] text-white text-[11px] font-extrabold px-1.5 py-0.5 rounded-md tracking-wide">
@@ -2690,13 +2744,12 @@ export default function App() {
             ) : (
               <div>
                 {channelInfo?.banner && (
-                  <div className="w-full h-28 sm:h-44 rounded-xl overflow-hidden bg-[#18202c] border border-white/[0.08] mb-4">
+                  <div className="relative w-full h-28 sm:h-44 rounded-xl overflow-hidden bg-[#18202c] border border-white/[0.08] mb-4">
                     <Base64Img
                       src={channelInfo.banner}
                       alt={channelInfo.title}
-                      eager
                       fetchImage={fetchImageBase64}
-                      className="w-full h-full object-cover block"
+                      className="absolute inset-0 w-full h-full object-cover block"
                     />
                   </div>
                 )}
@@ -2708,7 +2761,6 @@ export default function App() {
                         <Base64Img
                           src={channelInfo.avatar}
                           alt={channelInfo.title}
-                          eager
                           fetchImage={fetchImageBase64}
                           className="w-full h-full object-cover block"
                           fallback={<User className="w-7 h-7 text-[#64748b]" />}
@@ -2810,7 +2862,7 @@ export default function App() {
                 ) : (
                   <>
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-                      {channelVideos.map((v, idx) => (
+                      {channelVideos.map((v) => (
                         <button
                           key={v.videoId}
                           type="button"
@@ -2821,9 +2873,9 @@ export default function App() {
                             <Base64Img
                               src={v.thumbnail}
                               alt={v.title}
-                              eager={idx < 6}
+                              fallbackVideoId={v.videoId}
                               fetchImage={fetchImageBase64}
-                              className="w-full h-full object-cover block"
+                              className="absolute inset-0 w-full h-full object-cover block"
                             />
                             {v.duration && !v.isLive && (
                               <span className="absolute right-1.5 bottom-1.5 bg-[#0a0e14]/85 text-white text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded">
@@ -3014,7 +3066,6 @@ export default function App() {
                       <Base64Img
                         src={watchAuthorAvatar}
                         alt={watchAuthor}
-                        eager
                         fetchImage={fetchImageBase64}
                         className="w-6 h-6 rounded-full object-cover block shrink-0"
                       />
@@ -3357,7 +3408,7 @@ export default function App() {
                 </p>
               ) : (
                 <div className="flex flex-col gap-2.5">
-                  {relatedVideos.map((r, idx) => (
+                  {relatedVideos.map((r) => (
                     <div
                       key={r.videoId}
                       role="button"
@@ -3375,9 +3426,9 @@ export default function App() {
                         <Base64Img
                           src={r.thumbnail}
                           alt={r.title}
-                          eager={idx < 5}
+                          fallbackVideoId={r.videoId}
                           fetchImage={fetchImageBase64}
-                          className="w-full h-full object-cover block"
+                          className="absolute inset-0 w-full h-full object-cover block"
                         />
                         {r.duration && (
                           <span className="absolute right-1 bottom-1 bg-[#0a0e14]/85 text-white text-[10px] font-semibold tabular-nums px-1 py-0.5 rounded">

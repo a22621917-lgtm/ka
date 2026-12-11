@@ -303,6 +303,8 @@ button, input, select {
 }
 
 .kt-thumb-wrap img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -741,6 +743,7 @@ button, input, select {
 
 /* Channel View */
 .kt-ch-banner {
+  position: relative;
   width: 100%;
   height: 120px;
   border-radius: 12px;
@@ -757,6 +760,8 @@ button, input, select {
 }
 
 .kt-ch-banner img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -894,6 +899,8 @@ button, input, select {
 }
 
 .kt-rel-thumb img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -1247,11 +1254,21 @@ button, input, select {
 
   bridgeFrame.srcdoc =
     "<!DOCTYPE html><html><head><meta name='referrer' content='no-referrer'></he" + "ad><body><scr" + "ipt>" +
+    "function abToDataUrl(buf, ctRaw) {" +
+    "  const bytes = new Uint8Array(buf);" +
+    "  let bin = '';" +
+    "  for (let i = 0; i < bytes.length; i += 8192) {" +
+    "    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));" +
+    "  }" +
+    "  const ctClean = String(ctRaw || 'image/jpeg').split(';')[0].trim().toLowerCase();" +
+    "  const ct = ctClean.indexOf('image/') === 0 ? ctClean : 'image/jpeg';" +
+    "  return 'data:' + ct + ';base64,' + btoa(bin);" +
+    "}" +
     "window.addEventListener('message', async (ev) => {" +
     "  const d = ev.data;" +
     "  if (!d || d.type !== 'KT_BRIDGE_FETCH') return;" +
     "  try {" +
-    "    const opts = { method: d.method || 'GET', mode: 'cors', credentials: 'omit', cache: d.asDataUrl ? 'default' : 'no-store' };" +
+    "    const opts = { method: d.method || 'GET', mode: 'cors', credentials: 'omit', cache: 'no-store' };" +
     "    if (d.body) {" +
     "      opts.headers = { 'Content-Type': 'text/plain;charset=UTF-8' };" +
     "      opts.body = typeof d.body === 'string' ? d.body : JSON.stringify(d.body);" +
@@ -1259,13 +1276,8 @@ button, input, select {
     "    const r = await fetch(d.url, opts);" +
     "    if (d.asDataUrl) {" +
     "      if (!r.ok) { ev.source.postMessage({ type: 'KT_BRIDGE_RES', id: d.id, ok: false, status: r.status, error: 'HTTP ' + r.status }, '*'); return; }" +
-    "      const blob = await r.blob();" +
-    "      const dataUrl = await new Promise((res, rej) => {" +
-    "        const fr = new FileReader();" +
-    "        fr.onload = () => res(String(fr.result || ''));" +
-    "        fr.onerror = () => rej(new Error('FileReader error'));" +
-    "        fr.readAsDataURL(blob);" +
-    "      });" +
+    "      const ab = await r.arrayBuffer();" +
+    "      const dataUrl = abToDataUrl(ab, r.headers.get('content-type'));" +
     "      ev.source.postMessage({ type: 'KT_BRIDGE_RES', id: d.id, ok: true, status: r.status, dataUrl }, '*');" +
     "      return;" +
     "    }" +
@@ -1309,31 +1321,73 @@ button, input, select {
     return s;
   }
 
-  function fetchImageBase64(rawUrl) {
+  function arrayBufferToBase64DataUrl(buf, contentType) {
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 8192) {
+      bin += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 8192)));
+    }
+    const ctRaw = String(contentType || "image/jpeg").split(";")[0].trim().toLowerCase();
+    const ct = ctRaw.startsWith("image/") ? ctRaw : "image/jpeg";
+    return "data:" + ct + ";base64," + btoa(bin);
+  }
+
+  async function fetchSingleUrlBase64(url) {
+    try {
+      const res = await bridgeFetch(url, "GET", null, 12000, true);
+      const dataUrl = String((res && res.dataUrl) || "");
+      if (dataUrl.startsWith("data:image/")) return dataUrl;
+    } catch (_) {
+      // try direct CORS fetch from window as backup
+    }
+    const r = await fetch(url, {
+      mode: "cors",
+      credentials: "omit",
+      cache: "no-store",
+      referrerPolicy: "no-referrer"
+    });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const ab = await r.arrayBuffer();
+    return arrayBufferToBase64DataUrl(ab, r.headers.get("content-type"));
+  }
+
+  function fetchImageBase64(rawUrl, fallbackVideoId = "") {
     const url = normalizeImageUrl(rawUrl);
-    if (!url) return Promise.resolve("");
-    if (url.startsWith("data:")) return Promise.resolve(url);
-    if (imgB64Cache.has(url)) return Promise.resolve(imgB64Cache.get(url));
-    if (imgInflight.has(url)) return imgInflight.get(url);
+    const fallbackUrl = fallbackVideoId
+      ? "https://i.ytimg.com/vi/" + encodeURIComponent(fallbackVideoId) + "/hqdefault.jpg"
+      : "";
+    const primary = url || fallbackUrl;
+    if (!primary) return Promise.resolve("");
+    if (primary.startsWith("data:")) return Promise.resolve(primary);
+    if (imgB64Cache.has(primary)) return Promise.resolve(imgB64Cache.get(primary));
+    if (imgInflight.has(primary)) return imgInflight.get(primary);
 
     const promise = new Promise((resolve, reject) => {
       const run = async () => {
         imgActiveCount += 1;
         try {
-          const res = await bridgeFetch(url, "GET", null, 12000, true);
-          const dataUrl = String((res && res.dataUrl) || "");
+          let dataUrl = "";
+          try {
+            dataUrl = await fetchSingleUrlBase64(primary);
+          } catch (_) {
+            if (fallbackUrl && fallbackUrl !== primary) {
+              dataUrl = await fetchSingleUrlBase64(fallbackUrl);
+            } else {
+              throw new Error("Image fetch failed");
+            }
+          }
           if (!dataUrl.startsWith("data:")) throw new Error("Invalid base64");
           if (imgB64Cache.size >= 240) {
             const oldest = imgB64Cache.keys().next().value;
             if (oldest) imgB64Cache.delete(oldest);
           }
-          imgB64Cache.set(url, dataUrl);
+          imgB64Cache.set(primary, dataUrl);
           resolve(dataUrl);
         } catch (err) {
           reject(err);
         } finally {
           imgActiveCount = Math.max(0, imgActiveCount - 1);
-          imgInflight.delete(url);
+          imgInflight.delete(primary);
           const next = imgTaskQueue.shift();
           if (next) next();
         }
@@ -1342,40 +1396,44 @@ button, input, select {
       else imgTaskQueue.push(run);
     });
 
-    imgInflight.set(url, promise);
+    imgInflight.set(primary, promise);
     return promise;
   }
 
-  function applyBase64Images(container, eagerCount = 6) {
+  const TRANSPARENT_PX = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+  function applyBase64Images(container) {
     if (!container) return;
     const imgs = Array.from(container.querySelectorAll("img[data-b64-src]"));
-    imgs.forEach((img, idx) => {
-      const url = img.getAttribute("data-b64-src") || "";
+    imgs.forEach((img) => {
+      const url = normalizeImageUrl(img.getAttribute("data-b64-src") || "");
+      const fallbackVid = img.getAttribute("data-b64-vid") || "";
       img.removeAttribute("data-b64-src");
-      if (!url) return;
-      const startLoad = () => {
-        fetchImageBase64(url)
-          .then((dataUrl) => {
-            if (dataUrl) {
-              img.src = dataUrl;
-              img.classList.remove("kt-img-loading");
-            }
-          })
-          .catch(() => {
-            img.classList.remove("kt-img-loading");
-          });
-      };
-      if (idx < eagerCount || imgB64Cache.has(normalizeImageUrl(url)) || typeof IntersectionObserver === "undefined") {
-        startLoad();
-      } else {
-        const obs = new IntersectionObserver((entries) => {
-          if (entries.some((e) => e.isIntersecting)) {
-            obs.disconnect();
-            startLoad();
-          }
-        }, { rootMargin: "320px" });
-        obs.observe(img);
+      img.removeAttribute("data-b64-vid");
+      if (!img.getAttribute("src")) img.src = TRANSPARENT_PX;
+      const hqFallback = fallbackVid
+        ? "https://i.ytimg.com/vi/" + encodeURIComponent(fallbackVid) + "/hqdefault.jpg"
+        : "";
+      const effectiveUrl = url || hqFallback;
+      if (!effectiveUrl) {
+        img.classList.remove("kt-img-loading");
+        return;
       }
+      fetchImageBase64(effectiveUrl, fallbackVid)
+        .then((dataUrl) => {
+          if (dataUrl) {
+            img.src = dataUrl;
+          } else {
+            img.setAttribute("referrerpolicy", "no-referrer");
+            img.src = hqFallback || effectiveUrl;
+          }
+          img.classList.remove("kt-img-loading");
+        })
+        .catch(() => {
+          img.setAttribute("referrerpolicy", "no-referrer");
+          img.src = hqFallback || effectiveUrl;
+          img.classList.remove("kt-img-loading");
+        });
     });
   }
 
@@ -1443,9 +1501,18 @@ button, input, select {
 
   function pickThumb(thumbs, vid) {
     if (Array.isArray(thumbs) && thumbs.length > 0) {
-      let u = thumbs[thumbs.length - 1].url || "";
-      if (u.startsWith("//")) u = "https:" + u;
-      return u;
+      const valid = thumbs
+        .map((t) => {
+          let u = String((t && t.url) || "").trim();
+          if (u.startsWith("//")) u = "https:" + u;
+          return { url: u, width: Number((t && t.width) || 0) };
+        })
+        .filter((t) => t.url);
+      const jpgs = valid.filter((t) => !t.url.includes("vi_webp") && !t.url.includes(".webp"));
+      const pool = jpgs.length > 0 ? jpgs : valid;
+      const mid = pool.find((t) => t.width >= 320 && t.width <= 640);
+      if (mid) return mid.url;
+      if (pool[pool.length - 1] && pool[pool.length - 1].url) return pool[pool.length - 1].url;
     }
     return vid ? "https://i.ytimg.com/vi/" + encodeURIComponent(vid) + "/hqdefault.jpg" : "";
   }
@@ -1749,7 +1816,7 @@ button, input, select {
 
     card.innerHTML = `
       <div class="kt-thumb-wrap">
-        <img class="kt-img-loading" data-b64-src="${esc(v.thumbnail)}" alt="${esc(v.title)}">
+        <img class="kt-img-loading" data-b64-src="${esc(v.thumbnail)}" data-b64-vid="${esc(v.videoId)}" alt="${esc(v.title)}">
         ${showRank ? (v.isLive ? `<span class="kt-live-badge">LIVE ${numStr}</span>` : `<span class="kt-rank-badge">${numStr}</span>`) : ""}
         ${v.duration && !v.isLive ? `<span class="kt-dur-badge">${esc(v.duration)}</span>` : ""}
       </div>
@@ -2712,7 +2779,7 @@ button, input, select {
       : `<div class="kt-card-channel">${esc(r.channelName)}</div>`;
     rc.innerHTML = `
       <div class="kt-rel-thumb">
-        <img class="kt-img-loading" data-b64-src="${esc(r.thumbnail)}" alt="${esc(r.title)}">
+        <img class="kt-img-loading" data-b64-src="${esc(r.thumbnail)}" data-b64-vid="${esc(r.videoId)}" alt="${esc(r.title)}">
         ${r.duration ? `<span class="kt-dur-badge">${esc(r.duration)}</span>` : ""}
       </div>
       <div class="kt-rel-info">
