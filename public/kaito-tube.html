@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<title>海斗tube</title>
+<title>Google</title>
+<meta name="apple-mobile-web-app-title" content="Google">
+<meta property="og:title" content="Google">
 <style>
 :root {
   --bg-canvas: #0f141b;
@@ -349,6 +351,23 @@ button, input, select {
   font-variant-numeric: tabular-nums;
   padding: 1px 6px;
   border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.kt-pl-badge {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  background: rgba(15, 20, 27, 0.9);
+  color: var(--accent-teal);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(45, 212, 191, 0.4);
+  letter-spacing: 0.03em;
 }
 
 .kt-card-body {
@@ -803,6 +822,32 @@ button, input, select {
   color: var(--accent-orange-hover);
 }
 
+.kt-reply-more-btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  color: var(--accent-orange);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  transition: background 0.15s, color 0.15s;
+}
+
+.kt-reply-more-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--accent-orange-hover);
+}
+
+.kt-reply-more-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .kt-replies-box {
   margin-top: 10px;
   padding-left: 12px;
@@ -1023,6 +1068,265 @@ button, input, select {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* Playlist View & Watch Queue */
+.kt-pl-hero {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (min-width: 640px) {
+  .kt-pl-hero {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+}
+
+.kt-pl-cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0a0e14;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
+}
+
+@media (min-width: 640px) {
+  .kt-pl-cover {
+    width: 256px;
+  }
+}
+
+.kt-pl-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.kt-pl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.kt-pl-btn-primary {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: none;
+  background: var(--accent-orange);
+  color: #111827;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kt-pl-btn-primary:hover:not(:disabled) {
+  background: var(--accent-orange-hover);
+}
+
+.kt-pl-btn-secondary {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kt-pl-btn-secondary:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.kt-pl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kt-pl-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  padding: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.kt-pl-row:hover {
+  border-color: rgba(255, 123, 28, 0.4);
+}
+
+.kt-pl-idx {
+  width: 24px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.kt-pl-row-thumb {
+  position: relative;
+  width: 132px;
+  aspect-ratio: 16 / 9;
+  border-radius: 7px;
+  overflow: hidden;
+  background: #0a0e14;
+  flex-shrink: 0;
+}
+
+.kt-pl-row-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.kt-queue-box {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+
+.kt-queue-head {
+  padding: 12px;
+  border-bottom: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kt-queue-title-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+}
+
+.kt-queue-title-btn:hover .kt-queue-name {
+  text-decoration: underline;
+}
+
+.kt-queue-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kt-queue-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.kt-queue-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kt-queue-btn:hover {
+  background: var(--bg-hover);
+}
+
+.kt-queue-btn.active {
+  background: var(--accent-orange);
+  color: #111827;
+  border-color: var(--accent-orange);
+}
+
+.kt-queue-btn.teal-active {
+  background: rgba(45, 212, 191, 0.18);
+  color: var(--accent-teal);
+  border-color: rgba(45, 212, 191, 0.45);
+}
+
+.kt-queue-list {
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.kt-queue-item {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kt-queue-item:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.kt-queue-item.current {
+  background: rgba(255, 123, 28, 0.14);
+  border-left: 3px solid var(--accent-orange);
+}
+
+.kt-queue-thumb {
+  position: relative;
+  width: 80px;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0a0e14;
+  flex-shrink: 0;
+}
+
+.kt-queue-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 /* Loading & Empty States */
@@ -1298,14 +1602,47 @@ button, input, select {
   let currentRegionKey = "JP|ja";
   let currentCategory = "trend";
   let currentSearchQuery = "";
-  let currentView = "feed"; // "feed" | "watch" | "channel"
+  let currentView = "feed"; // "feed" | "watch" | "channel" | "playlist"
   let currentVideoId = "";
   let currentChannelId = "";
   let currentChannelParams = "";
+  let currentPlaylistId = "";
+  let feedNextToken = "";
+  let feedEndpoint = "search";
+  let feedMoreLoading = false;
+  let activePlaylistId = "";
+  let playlistQueueTitle = "";
+  let playlistQueue = [];
+  let playlistAutoplay = true;
+  let playlistLoop = false;
+  let playlistShuffle = false;
   let viewHistory = [];
   let viewSeqToken = 0;
   const visitorDataByClient = {};
   let cleanupAutoLoad = null;
+
+  document.title = "Google";
+
+  function applyGoogleMediaSession() {
+    document.title = "Google";
+    try {
+      if ("mediaSession" in navigator && typeof MediaMetadata !== "undefined") {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: "Google",
+          artist: "Google",
+          album: "Google"
+        });
+      }
+    } catch (_) {}
+  }
+
+  function setMediaSessionTrackHandlers(onPrev, onNext) {
+    try {
+      if (!("mediaSession" in navigator)) return;
+      navigator.mediaSession.setActionHandler("previoustrack", onPrev || null);
+      navigator.mediaSession.setActionHandler("nexttrack", onNext || null);
+    } catch (_) {}
+  }
 
   // Origin: null Sandboxed Iframe Bridge
   let bridgeReady = false;
@@ -1607,7 +1944,8 @@ button, input, select {
     if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
     try {
       const u = new URL(s.startsWith("http") ? s : "https://" + s);
-      if (u.searchParams.get("v")) return u.searchParams.get("v");
+      const v = u.searchParams.get("v");
+      if (v && /^[A-Za-z0-9_-]{11}$/.test(v)) return v;
       const m = u.pathname.match(/\/(shorts|embed|live)\/([A-Za-z0-9_-]{11})/);
       if (m) return m[2];
       if (u.hostname.replace(/\.$/, "") === "youtu.be") {
@@ -1618,18 +1956,99 @@ button, input, select {
     return "";
   }
 
+  function extractPlaylistIdFromInput(input) {
+    const s = String(input || "").trim();
+    if (/^(PL|OLAK5uy_|UU|FL|RD|LL)[A-Za-z0-9_-]{10,}$/.test(s)) return s;
+    if (/^VL(PL|OLAK5uy_|UU|FL|RD|LL)[A-Za-z0-9_-]{10,}$/.test(s)) return s.slice(2);
+    try {
+      const u = new URL(s.startsWith("http") ? s : "https://" + s);
+      const list = u.searchParams.get("list");
+      if (list && /^[A-Za-z0-9_-]{12,}$/.test(list)) return list;
+    } catch (_) {}
+    return "";
+  }
+
+  function getItemKey(v) {
+    return (v && v.isPlaylist && v.playlistId) ? ("pl:" + v.playlistId) : ("vid:" + (v && v.videoId || ""));
+  }
+
   function parseLockupViewModel(lvm) {
     if (!lvm || typeof lvm !== "object") return null;
-    const vid = lvm.contentId || "";
-    if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) return null;
+    const contentType = String(lvm.contentType || "");
+    const contentId = String(lvm.contentId || "");
+    const tapCmd = lvm.rendererContext && lvm.rendererContext.commandContext && lvm.rendererContext.commandContext.onTap && lvm.rendererContext.commandContext.onTap.innertubeCommand;
+    const watchEp = tapCmd && tapCmd.watchEndpoint;
+    const browseEpId = String((tapCmd && tapCmd.browseEndpoint && tapCmd.browseEndpoint.browseId) || "");
+    const isCollectionThumb = Boolean(lvm.contentImage && lvm.contentImage.collectionThumbnailViewModel);
+    const looksLikePlaylistId = /^(PL|OLAK5uy_|UU|FL|RD|LL)[A-Za-z0-9_-]{10,}$/.test(contentId) || browseEpId.startsWith("VL");
+    const isPlaylist = contentType === "LOCKUP_CONTENT_TYPE_PLAYLIST" || isCollectionThumb || looksLikePlaylistId;
+
     const meta = lvm.metadata && lvm.metadata.lockupMetadataViewModel;
-    const title = getText(meta && meta.title) || "YouTube Video";
     const rows =
       (meta &&
         meta.metadata &&
         meta.metadata.contentMetadataViewModel &&
         meta.metadata.contentMetadataViewModel.metadataRows) ||
       [];
+
+    if (isPlaylist) {
+      const plId =
+        (contentId && !/^[A-Za-z0-9_-]{11}$/.test(contentId) ? contentId : "") ||
+        String((watchEp && watchEp.playlistId) || "") ||
+        browseEpId.replace(/^VL/, "");
+      if (!plId) return null;
+      const firstVid = String((watchEp && watchEp.videoId) || "");
+      const title = getText(meta && meta.title) || "プレイリスト";
+      let channelName = "";
+      let channelId = "";
+      let channelAvatar = "";
+      if (rows[0] && rows[0].metadataParts && rows[0].metadataParts[0]) {
+        channelName = getText(rows[0].metadataParts[0].text);
+        const cmdRun = rows[0].metadataParts[0].text && rows[0].metadataParts[0].text.commandRuns && rows[0].metadataParts[0].text.commandRuns[0];
+        channelId = (cmdRun && cmdRun.onTap && cmdRun.onTap.innertubeCommand && cmdRun.onTap.innertubeCommand.browseEndpoint && cmdRun.onTap.innertubeCommand.browseEndpoint.browseId) || "";
+      }
+      const avVm = meta && meta.image && meta.image.decoratedAvatarViewModel;
+      if (avVm) {
+        if (!channelId) {
+          channelId = (avVm.rendererContext && avVm.rendererContext.commandContext && avVm.rendererContext.commandContext.onTap && avVm.rendererContext.commandContext.onTap.innertubeCommand && avVm.rendererContext.commandContext.onTap.innertubeCommand.browseEndpoint && avVm.rendererContext.commandContext.onTap.innertubeCommand.browseEndpoint.browseId) || "";
+        }
+        const avSources = avVm.avatar && avVm.avatar.avatarViewModel && avVm.avatar.avatarViewModel.image && avVm.avatar.avatarViewModel.image.sources;
+        if (Array.isArray(avSources) && avSources.length > 0) channelAvatar = String(avSources[0].url || "");
+      }
+      const primThumbVm =
+        (lvm.contentImage && lvm.contentImage.collectionThumbnailViewModel && lvm.contentImage.collectionThumbnailViewModel.primaryThumbnail && lvm.contentImage.collectionThumbnailViewModel.primaryThumbnail.thumbnailViewModel) ||
+        (lvm.contentImage && lvm.contentImage.thumbnailViewModel);
+      const imgSources = (primThumbVm && primThumbVm.image && primThumbVm.image.sources) || [];
+      let badgeText = "";
+      const overlays = (primThumbVm && primThumbVm.overlays) || [];
+      for (const ov of overlays) {
+        const badges = (ov && ((ov.thumbnailOverlayBadgeViewModel && ov.thumbnailOverlayBadgeViewModel.thumbnailBadges) || (ov.thumbnailBottomOverlayViewModel && ov.thumbnailBottomOverlayViewModel.badges))) || [];
+        for (const b of badges) {
+          const t = b && b.thumbnailBadgeViewModel && b.thumbnailBadgeViewModel.text;
+          if (t) { badgeText = String(t); break; }
+        }
+        if (badgeText) break;
+      }
+      return {
+        videoId: firstVid || plId,
+        playlistId: plId,
+        isPlaylist: true,
+        videoCountText: badgeText || "プレイリスト",
+        title,
+        channelName: channelName || "YouTube",
+        channelId,
+        channelAvatar,
+        views: "",
+        published: "",
+        duration: badgeText || "プレイリスト",
+        isLive: false,
+        thumbnail: pickThumb(imgSources, firstVid)
+      };
+    }
+
+    const vid = contentId || String((watchEp && watchEp.videoId) || "");
+    if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) return null;
+    const title = getText(meta && meta.title) || "YouTube Video";
     let channelName = "";
     let channelId = "";
     let channelAvatar = "";
@@ -1662,11 +2081,11 @@ button, input, select {
         lvm.contentImage.thumbnailViewModel.overlays) ||
       [];
     for (const ov of overlays) {
-      const badges = (ov && ov.thumbnailBottomOverlayViewModel && ov.thumbnailBottomOverlayViewModel.badges) || [];
+      const badges = (ov && ((ov.thumbnailBottomOverlayViewModel && ov.thumbnailBottomOverlayViewModel.badges) || (ov.thumbnailOverlayBadgeViewModel && ov.thumbnailOverlayBadgeViewModel.thumbnailBadges))) || [];
       for (const b of badges) {
         const t = b && b.thumbnailBadgeViewModel && b.thumbnailBadgeViewModel.text;
         if (t) {
-          duration = t;
+          duration = String(t);
           break;
         }
       }
@@ -1701,8 +2120,10 @@ button, input, select {
         return;
       }
       const vr = node.videoRenderer || node.compactVideoRenderer || node.gridVideoRenderer;
-      if (vr && vr.videoId && !seen.has(vr.videoId)) {
-        seen.add(vr.videoId);
+      const pvr = node.playlistVideoRenderer;
+      const pr = node.playlistRenderer || node.gridPlaylistRenderer || node.compactPlaylistRenderer;
+      if (vr && vr.videoId && !seen.has("vid:" + vr.videoId)) {
+        seen.add("vid:" + vr.videoId);
         const len = getText(vr.lengthText);
         const badgeLive = Array.isArray(vr.badges) && vr.badges.some((b) => {
           const lbl = b && b.metadataBadgeRenderer && (b.metadataBadgeRenderer.style || b.metadataBadgeRenderer.label || "");
@@ -1728,15 +2149,65 @@ button, input, select {
           isLive: badgeLive || len === "LIVE",
           thumbnail: pickThumb(vr.thumbnail && vr.thumbnail.thumbnails, vr.videoId)
         });
+      } else if (pvr && pvr.videoId && !seen.has("vid:" + pvr.videoId)) {
+        seen.add("vid:" + pvr.videoId);
+        const byline = pvr.shortBylineText || pvr.longBylineText;
+        const channelId = (byline && byline.runs && byline.runs[0] && byline.runs[0].navigationEndpoint && byline.runs[0].navigationEndpoint.browseEndpoint && byline.runs[0].navigationEndpoint.browseEndpoint.browseId) || "";
+        const infoRuns = pvr.videoInfo && pvr.videoInfo.runs;
+        items.push({
+          videoId: pvr.videoId,
+          title: getText(pvr.title) || "YouTube Video",
+          channelName: getText(byline) || "YouTube",
+          channelId,
+          views: Array.isArray(infoRuns) && infoRuns[0] ? getText(infoRuns[0]) : "",
+          published: Array.isArray(infoRuns) && infoRuns[2] ? getText(infoRuns[2]) : "",
+          duration: getText(pvr.lengthText),
+          isLive: false,
+          thumbnail: pickThumb(pvr.thumbnail && pvr.thumbnail.thumbnails, pvr.videoId)
+        });
+      } else if (pr && pr.playlistId && !seen.has("pl:" + pr.playlistId)) {
+        seen.add("pl:" + pr.playlistId);
+        const byline = pr.longBylineText || pr.shortBylineText;
+        const channelId = (byline && byline.runs && byline.runs[0] && byline.runs[0].navigationEndpoint && byline.runs[0].navigationEndpoint.browseEndpoint && byline.runs[0].navigationEndpoint.browseEndpoint.browseId) || "";
+        const firstVid = String((pr.navigationEndpoint && pr.navigationEndpoint.watchEndpoint && pr.navigationEndpoint.watchEndpoint.videoId) || "");
+        const countTxt = getText(pr.videoCountText || pr.videoCountShortText) || (pr.videoCount ? pr.videoCount + " 本の動画" : "プレイリスト");
+        const thumbs =
+          (pr.thumbnails && pr.thumbnails[0] && pr.thumbnails[0].thumbnails) ||
+          (pr.thumbnail && pr.thumbnail.thumbnails) ||
+          (pr.thumbnailRenderer && pr.thumbnailRenderer.playlistVideoThumbnailRenderer && pr.thumbnailRenderer.playlistVideoThumbnailRenderer.thumbnail && pr.thumbnailRenderer.playlistVideoThumbnailRenderer.thumbnail.thumbnails);
+        items.push({
+          videoId: firstVid || pr.playlistId,
+          playlistId: pr.playlistId,
+          isPlaylist: true,
+          videoCountText: countTxt,
+          title: getText(pr.title) || "プレイリスト",
+          channelName: getText(byline) || "YouTube",
+          channelId,
+          views: "",
+          published: "",
+          duration: countTxt,
+          isLive: false,
+          thumbnail: pickThumb(thumbs, firstVid)
+        });
       } else if (node.lockupViewModel) {
         const parsed = parseLockupViewModel(node.lockupViewModel);
-        if (parsed && !seen.has(parsed.videoId)) {
-          seen.add(parsed.videoId);
+        const k = parsed ? getItemKey(parsed) : "";
+        if (parsed && !seen.has(k)) {
+          seen.add(k);
           items.push(parsed);
         }
       }
       for (const k in node) {
-        if (k === "videoRenderer" || k === "compactVideoRenderer" || k === "gridVideoRenderer" || k === "lockupViewModel") continue;
+        if (
+          k === "videoRenderer" ||
+          k === "compactVideoRenderer" ||
+          k === "gridVideoRenderer" ||
+          k === "playlistVideoRenderer" ||
+          k === "playlistRenderer" ||
+          k === "gridPlaylistRenderer" ||
+          k === "compactPlaylistRenderer" ||
+          k === "lockupViewModel"
+        ) continue;
         if (Object.prototype.hasOwnProperty.call(node, k)) walk(node[k]);
       }
     }
@@ -1757,9 +2228,29 @@ button, input, select {
       }
       const cir = n.continuationItemRenderer;
       if (cir) {
-        const found =
+        let found =
           (cir.continuationEndpoint && cir.continuationEndpoint.continuationCommand && cir.continuationEndpoint.continuationCommand.token) ||
           (cir.button && cir.button.buttonRenderer && cir.button.buttonRenderer.command && cir.button.buttonRenderer.command.continuationCommand && cir.button.buttonRenderer.command.continuationCommand.token) ||
+          (cir.button && cir.button.buttonViewModel && cir.button.buttonViewModel.onTap && cir.button.buttonViewModel.onTap.innertubeCommand && cir.button.buttonViewModel.onTap.innertubeCommand.continuationCommand && cir.button.buttonViewModel.onTap.innertubeCommand.continuationCommand.token) ||
+          "";
+        if (!found && cir.button && cir.button.buttonRenderer && cir.button.buttonRenderer.command && cir.button.buttonRenderer.command.commandExecutorCommand && Array.isArray(cir.button.buttonRenderer.command.commandExecutorCommand.commands)) {
+          for (const cmd of cir.button.buttonRenderer.command.commandExecutorCommand.commands) {
+            if (cmd && cmd.continuationCommand && cmd.continuationCommand.token) {
+              found = cmd.continuationCommand.token;
+              break;
+            }
+          }
+        }
+        if (found) {
+          tok = String(found);
+          return;
+        }
+      }
+      const civm = n.continuationItemViewModel;
+      if (civm) {
+        const found =
+          (civm.continuationCommand && civm.continuationCommand.innertubeCommand && civm.continuationCommand.innertubeCommand.continuationCommand && civm.continuationCommand.innertubeCommand.continuationCommand.token) ||
+          (civm.continuationCommand && civm.continuationCommand.continuationCommand && civm.continuationCommand.continuationCommand.token) ||
           "";
         if (found) {
           tok = String(found);
@@ -1844,6 +2335,9 @@ button, input, select {
     currentView = "feed";
     currentCategory = category;
     currentSearchQuery = query;
+    feedNextToken = "";
+    feedEndpoint = "search";
+    feedMoreLoading = false;
     updateHeaderState();
     renderSkeletonFeed();
 
@@ -1851,29 +2345,42 @@ button, input, select {
 
     try {
       let videos = [];
+      let nextTok = "";
+      let endpoint = "search";
 
       if (query) {
-        const data = await ytInnerTube("search", { query, params: "EgIQAQ==" }, "WEB");
+        const data = await ytInnerTube("search", { query }, "WEB");
         videos = extractVideos(data);
+        nextTok = extractContinuationToken(data);
+        endpoint = "search";
       } else if (category === "trend") {
-        // Try official FEtrending browse first, then fallback to region trending search
         try {
           const browseData = await ytInnerTube("browse", { browseId: "FEtrending" }, "WEB");
           videos = extractVideos(browseData);
+          if (videos.length > 0) {
+            nextTok = extractContinuationToken(browseData);
+            endpoint = "browse";
+          }
         } catch (_) {}
         if (videos.length === 0) {
           const searchData = await ytInnerTube("search", { query: reg.trendQuery, params: "EgIQAQ==" }, "WEB");
           videos = extractVideos(searchData);
+          nextTok = extractContinuationToken(searchData);
+          endpoint = "search";
         }
       } else {
         const catMap = CATEGORY_QUERIES[category] || CATEGORY_QUERIES.music;
         const catQ = catMap[reg.gl] || catMap.JP;
         const searchData = await ytInnerTube("search", { query: catQ, params: "EgIQAQ==" }, "WEB");
         videos = extractVideos(searchData);
+        nextTok = extractContinuationToken(searchData);
+        endpoint = "search";
       }
 
       if (viewSeqToken !== reqToken || currentView !== "feed") return;
-      renderFeedGrid(videos);
+      feedNextToken = nextTok;
+      feedEndpoint = endpoint;
+      renderFeedGrid(videos, reqToken);
     } catch (err) {
       if (viewSeqToken !== reqToken) return;
       mainEl.innerHTML = `
@@ -1892,7 +2399,9 @@ button, input, select {
     const card = document.createElement("div");
     card.className = "kt-card";
     const numStr = String(idx + 1).padStart(2, "0");
-    const metaLine = [v.views || (showRank ? "0 回視聴" : ""), v.published || ""].filter(Boolean).join(" • ");
+    const metaLine = v.isPlaylist
+      ? "プレイリスト"
+      : [v.views || (showRank ? "0 回視聴" : ""), v.published || ""].filter(Boolean).join(" • ");
 
     const chanHtml = !showChannel ? "" : (v.channelId
       ? `<button type="button" class="kt-card-channel-btn" data-ch-id="${esc(v.channelId)}">
@@ -1901,10 +2410,16 @@ button, input, select {
         </button>`
       : `<div class="kt-card-channel">${esc(v.channelName)}</div>`);
 
+    const badgeHtml = v.isPlaylist
+      ? `<span class="kt-pl-badge">PLAYLIST</span>`
+      : showRank
+        ? (v.isLive ? `<span class="kt-live-badge">LIVE ${numStr}</span>` : `<span class="kt-rank-badge">${numStr}</span>`)
+        : "";
+
     card.innerHTML = `
       <div class="kt-thumb-wrap">
-        <img class="kt-img-loading" data-b64-src="${esc(v.thumbnail)}" data-b64-vid="${esc(v.videoId)}" alt="${esc(v.title)}">
-        ${showRank ? (v.isLive ? `<span class="kt-live-badge">LIVE ${numStr}</span>` : `<span class="kt-rank-badge">${numStr}</span>`) : ""}
+        <img class="kt-img-loading" data-b64-src="${esc(v.thumbnail)}" data-b64-vid="${esc(v.videoId && v.videoId.length === 11 ? v.videoId : "")}" alt="${esc(v.title)}">
+        ${badgeHtml}
         ${v.duration && !v.isLive ? `<span class="kt-dur-badge">${esc(v.duration)}</span>` : ""}
       </div>
       <div class="kt-card-body">
@@ -1921,11 +2436,14 @@ button, input, select {
         openChannel(v.channelId, "EgZ2aWRlb3PyBgQKAjoA", true);
       });
     }
-    card.addEventListener("click", () => openWatch(v.videoId, true));
+    card.addEventListener("click", () => {
+      if (v.isPlaylist && v.playlistId) openPlaylist(v.playlistId, true);
+      else openWatch(v.videoId, true);
+    });
     return card;
   }
 
-  function renderFeedGrid(videos) {
+  function renderFeedGrid(videos, reqToken) {
     if (!videos || videos.length === 0) {
       mainEl.innerHTML = `<div style="padding:36px;text-align:center;color:var(--text-secondary);">動画が見つかりませんでした。</div>`;
       return;
@@ -1933,12 +2451,69 @@ button, input, select {
 
     const grid = document.createElement("div");
     grid.className = "kt-grid";
-    videos.forEach((v, idx) => grid.appendChild(createVideoCardEl(v, idx, true, true)));
+    const seenKeys = new Set();
+    videos.forEach((v, idx) => {
+      seenKeys.add(getItemKey(v));
+      grid.appendChild(createVideoCardEl(v, idx, true, true));
+    });
 
     mainEl.innerHTML = "";
     mainEl.appendChild(grid);
-    applyBase64Images(grid, 6);
+    applyBase64Images(grid);
     window.scrollTo({ top: 0, behavior: "instant" });
+
+    if (feedNextToken) {
+      const moreWrap = document.createElement("div");
+      moreWrap.className = "kt-more-wrap";
+      const moreBtn = document.createElement("button");
+      moreBtn.type = "button";
+      moreBtn.className = "kt-more-btn";
+      moreBtn.textContent = "さらに表示";
+      moreWrap.appendChild(moreBtn);
+      mainEl.appendChild(moreWrap);
+
+      const loadMoreFeed = async () => {
+        if (!feedNextToken || feedMoreLoading || viewSeqToken !== reqToken || currentView !== "feed") return;
+        const tok = feedNextToken;
+        feedMoreLoading = true;
+        moreBtn.disabled = true;
+        moreBtn.textContent = "読み込み中...";
+        try {
+          const data = await ytInnerTube(feedEndpoint, { continuation: tok }, "WEB");
+          if (viewSeqToken !== reqToken || currentView !== "feed") return;
+          const added = extractVideos(data);
+          const newTok = extractContinuationToken(data);
+          const frag = document.createDocumentFragment();
+          added.forEach((item) => {
+            const k = getItemKey(item);
+            if (!seenKeys.has(k)) {
+              seenKeys.add(k);
+              frag.appendChild(createVideoCardEl(item, seenKeys.size - 1, true, true));
+            }
+          });
+          grid.appendChild(frag);
+          applyBase64Images(grid);
+          feedNextToken = (newTok && newTok !== tok) ? newTok : "";
+          if (!feedNextToken) {
+            clearActiveAutoLoad();
+            moreWrap.remove();
+          } else {
+            moreBtn.disabled = false;
+            moreBtn.textContent = "さらに表示";
+          }
+        } catch (_) {
+          if (viewSeqToken === reqToken) {
+            moreBtn.disabled = false;
+            moreBtn.textContent = "さらに表示";
+          }
+        } finally {
+          feedMoreLoading = false;
+        }
+      };
+
+      moreBtn.addEventListener("click", loadMoreFeed);
+      bindAutoLoad(moreWrap, loadMoreFeed);
+    }
   }
 
   function getCodecPriority(mime) {
@@ -2500,7 +3075,7 @@ button, input, select {
           let replyTok = "";
           if (crr && Array.isArray(crr.contents)) {
             for (const rc of crr.contents) {
-              const t = rc && rc.continuationItemRenderer && rc.continuationItemRenderer.continuationEndpoint && rc.continuationItemRenderer.continuationEndpoint.continuationCommand && rc.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
+              const t = extractContinuationToken(rc);
               if (t) { replyTok = t; break; }
             }
           }
@@ -2536,11 +3111,8 @@ button, input, select {
           if (cKey && payloadByKey.has(cKey)) {
             pushPayload(payloadByKey.get(cKey));
           }
-        } else if (item && item.continuationItemRenderer) {
-          const cir = item.continuationItemRenderer;
-          const t =
-            (cir.continuationEndpoint && cir.continuationEndpoint.continuationCommand && cir.continuationEndpoint.continuationCommand.token) ||
-            (cir.button && cir.button.buttonRenderer && cir.button.buttonRenderer.command && cir.button.buttonRenderer.command.continuationCommand && cir.button.buttonRenderer.command.continuationCommand.token);
+        } else if (item && (item.continuationItemRenderer || item.continuationItemViewModel)) {
+          const t = extractContinuationToken(item);
           if (t) nextToken = String(t);
         }
       }
@@ -2620,9 +3192,105 @@ button, input, select {
     };
   }
 
+  function parsePlaylistBrowse(data, playlistId) {
+    const cleanId = String(playlistId || "").replace(/^VL/, "");
+    let title = "";
+    let author = "";
+    let authorId = "";
+    let videoCount = "";
+    let description = "";
+    let thumbnail = "";
+
+    const vm = data && data.header && data.header.pageHeaderRenderer && data.header.pageHeaderRenderer.content && data.header.pageHeaderRenderer.content.pageHeaderViewModel;
+    if (vm) {
+      title = getText(vm.title && vm.title.dynamicTextViewModel && vm.title.dynamicTextViewModel.text) || (data.header && data.header.pageHeaderRenderer && data.header.pageHeaderRenderer.pageTitle) || "";
+      const rows = (vm.metadata && vm.metadata.contentMetadataViewModel && vm.metadata.contentMetadataViewModel.metadataRows) || [];
+      for (const r of rows) {
+        const parts = (r && r.metadataParts) || [];
+        for (const p of parts) {
+          const avStackText = p && p.avatarStack && p.avatarStack.avatarStackViewModel && p.avatarStack.avatarStackViewModel.text;
+          if (avStackText) {
+            author = author || getText(avStackText);
+            const runs = avStackText.commandRuns || [];
+            for (const cr of runs) {
+              const bid = cr && cr.onTap && cr.onTap.innertubeCommand && cr.onTap.innertubeCommand.browseEndpoint && cr.onTap.innertubeCommand.browseEndpoint.browseId;
+              if (bid && !authorId) authorId = String(bid);
+            }
+          }
+          const t = getText(p && p.text);
+          if (!t) continue;
+          if ((t.includes("本") || t.includes("video")) && /\d/.test(t) && !videoCount) videoCount = t;
+        }
+      }
+      description = (vm.description && vm.description.descriptionPreviewViewModel && vm.description.descriptionPreviewViewModel.description && vm.description.descriptionPreviewViewModel.description.content) || "";
+      const heroImgs = (vm.heroImage && vm.heroImage.contentPreviewImageViewModel && vm.heroImage.contentPreviewImageViewModel.image && vm.heroImage.contentPreviewImageViewModel.image.sources) || [];
+      if (Array.isArray(heroImgs) && heroImgs.length > 0) thumbnail = String(heroImgs[heroImgs.length - 1].url || "");
+    }
+
+    const phr = data && data.header && data.header.playlistHeaderRenderer;
+    if (phr) {
+      title = title || getText(phr.title);
+      author = author || getText(phr.ownerText);
+      authorId = authorId || (phr.ownerEndpoint && phr.ownerEndpoint.browseEndpoint && phr.ownerEndpoint.browseEndpoint.browseId) || (phr.ownerText && phr.ownerText.runs && phr.ownerText.runs[0] && phr.ownerText.runs[0].navigationEndpoint && phr.ownerText.runs[0].navigationEndpoint.browseEndpoint && phr.ownerText.runs[0].navigationEndpoint.browseEndpoint.browseId) || "";
+      videoCount = videoCount || getText(phr.numVideosText);
+      description = description || getText(phr.descriptionText);
+      const bImgs = (phr.playlistHeaderBanner && phr.playlistHeaderBanner.heroPlaylistThumbnailRenderer && phr.playlistHeaderBanner.heroPlaylistThumbnailRenderer.thumbnail && phr.playlistHeaderBanner.heroPlaylistThumbnailRenderer.thumbnail.thumbnails) || [];
+      if (!thumbnail && bImgs.length > 0) thumbnail = String(bImgs[bImgs.length - 1].url || "");
+    }
+
+    const videos = extractVideos((data && data.contents) || data).filter((v) => !v.isPlaylist);
+    const nextToken = extractContinuationToken((data && data.contents) || data);
+    if (!thumbnail && videos[0] && videos[0].thumbnail) thumbnail = videos[0].thumbnail;
+
+    return {
+      info: {
+        playlistId: cleanId,
+        title: title || "プレイリスト",
+        author,
+        authorId,
+        videoCount: videoCount || (videos.length > 0 ? videos.length + " 本の動画" : ""),
+        description,
+        thumbnail
+      },
+      videos,
+      nextToken
+    };
+  }
+
+  function extractPlaylistPanel(nextData) {
+    const pl = nextData && nextData.contents && nextData.contents.twoColumnWatchNextResults && nextData.contents.twoColumnWatchNextResults.playlist && nextData.contents.twoColumnWatchNextResults.playlist.playlist;
+    if (!pl || !Array.isArray(pl.contents)) return { title: "", author: "", items: [] };
+    const items = [];
+    const seen = new Set();
+    for (const entry of pl.contents) {
+      const pvr = entry && entry.playlistPanelVideoRenderer;
+      if (!pvr || !pvr.videoId || seen.has(pvr.videoId)) continue;
+      seen.add(pvr.videoId);
+      const byline = pvr.shortBylineText || pvr.longBylineText;
+      items.push({
+        videoId: String(pvr.videoId),
+        title: getText(pvr.title) || "YouTube Video",
+        channelName: getText(byline) || "YouTube",
+        channelId: (byline && byline.runs && byline.runs[0] && byline.runs[0].navigationEndpoint && byline.runs[0].navigationEndpoint.browseEndpoint && byline.runs[0].navigationEndpoint.browseEndpoint.browseId) || "",
+        views: "",
+        published: "",
+        duration: getText(pvr.lengthText),
+        isLive: false,
+        thumbnail: pickThumb(pvr.thumbnail && pvr.thumbnail.thumbnails, String(pvr.videoId))
+      });
+    }
+    return {
+      title: String(pl.title || getText(pl.titleText) || ""),
+      author: getText(pl.ownerName || pl.longBylineText || pl.shortBylineText),
+      items
+    };
+  }
+
   function pushCurrentToHistory() {
     if (currentView === "watch" && currentVideoId) {
-      viewHistory.push({ view: "watch", videoId: currentVideoId });
+      viewHistory.push({ view: "watch", videoId: currentVideoId, playlistId: activePlaylistId || "" });
+    } else if (currentView === "playlist" && currentPlaylistId) {
+      viewHistory.push({ view: "playlist", playlistId: currentPlaylistId });
     } else if (currentView === "channel" && currentChannelId) {
       viewHistory.push({ view: "channel", channelId: currentChannelId, channelParams: currentChannelParams });
     } else {
@@ -2670,7 +3338,7 @@ button, input, select {
       currentChannelParams = info.activeParams || "";
       let nextToken = parsed.nextToken || "";
       let moreLoading = false;
-      const seenVids = new Set(parsed.videos.map((v) => v.videoId));
+      const seenVids = new Set(parsed.videos.map((v) => getItemKey(v)));
 
       const tabsHtml = info.tabs.length > 0
         ? `<div class="kt-ch-tabs">${info.tabs.map((t) => {
@@ -2763,8 +3431,9 @@ button, input, select {
             const newTok = extractContinuationToken(cData);
             const frag = document.createDocumentFragment();
             added.forEach((v) => {
-              if (!seenVids.has(v.videoId)) {
-                seenVids.add(v.videoId);
+              const k = getItemKey(v);
+              if (!seenVids.has(k)) {
+                seenVids.add(k);
                 frag.appendChild(createVideoCardEl(v, seenVids.size, false, false));
               }
             });
@@ -2802,6 +3471,239 @@ button, input, select {
       `;
       const retry = document.getElementById("kt-retry-ch");
       if (retry) retry.addEventListener("click", () => openChannel(channelId, tabParams, false));
+    }
+  }
+
+  async function openPlaylist(targetPlaylistId, pushHist = true) {
+    const cleanPlId = String(targetPlaylistId || "").replace(/^VL/, "").trim();
+    if (!cleanPlId) return;
+    if (pushHist) pushCurrentToHistory();
+
+    clearActiveAutoLoad();
+    const prevVid = document.getElementById("kt-video");
+    const prevAud = document.getElementById("kt-audio");
+    const prevAo = document.getElementById("kt-audio-only");
+    if (prevVid) { try { prevVid.pause(); prevVid.removeAttribute("src"); prevVid.load(); } catch (_) {} }
+    if (prevAud) { try { prevAud.pause(); prevAud.removeAttribute("src"); prevAud.load(); } catch (_) {} }
+    if (prevAo) { try { prevAo.pause(); prevAo.removeAttribute("src"); prevAo.load(); } catch (_) {} }
+
+    const reqToken = ++viewSeqToken;
+    currentView = "playlist";
+    currentPlaylistId = cleanPlId;
+    updateHeaderState();
+    window.scrollTo({ top: 0, behavior: "instant" });
+
+    mainEl.innerHTML = `
+      <div style="background:var(--bg-surface);border:1px solid var(--border-hairline);border-radius:12px;padding:20px;margin-bottom:16px;" class="kt-img-loading">
+        <div style="font-size:14px;color:var(--text-secondary);">プレイリストを読み込み中...</div>
+      </div>
+    `;
+
+    try {
+      const browseId = cleanPlId.startsWith("VL") ? cleanPlId : ("VL" + cleanPlId);
+      const data = await ytInnerTube("browse", { browseId }, "WEB").catch(() => null);
+      if (viewSeqToken !== reqToken || currentView !== "playlist") return;
+
+      let parsed = data
+        ? parsePlaylistBrowse(data, cleanPlId)
+        : { info: { playlistId: cleanPlId, title: "プレイリスト", author: "", authorId: "", videoCount: "", description: "", thumbnail: "" }, videos: [], nextToken: "" };
+
+      if (parsed.videos.length === 0) {
+        const nextPlData = await ytInnerTube("next", { playlistId: cleanPlId }, "WEB").catch(() => null);
+        if (viewSeqToken !== reqToken || currentView !== "playlist") return;
+        if (nextPlData) {
+          const panel = extractPlaylistPanel(nextPlData);
+          if (panel.items.length > 0) {
+            parsed = {
+              info: {
+                playlistId: cleanPlId,
+                title: panel.title || parsed.info.title || "プレイリスト",
+                author: panel.author || parsed.info.author || "",
+                authorId: parsed.info.authorId || "",
+                videoCount: panel.items.length + " 本の動画",
+                description: parsed.info.description || "",
+                thumbnail: parsed.info.thumbnail || (panel.items[0] && panel.items[0].thumbnail) || ""
+              },
+              videos: panel.items,
+              nextToken: ""
+            };
+          }
+        }
+      }
+
+      const info = parsed.info;
+      const plVideos = parsed.videos.slice();
+      let nextToken = parsed.nextToken || "";
+      let moreLoading = false;
+      const seenKeys = new Set(plVideos.map((v) => getItemKey(v)));
+
+      mainEl.innerHTML = `
+        <div class="kt-pl-hero">
+          <div class="kt-pl-cover">
+            ${info.thumbnail ? `<img class="kt-img-loading" data-b64-src="${esc(info.thumbnail)}" data-b64-vid="${esc(plVideos[0] && plVideos[0].videoId || "")}" alt="${esc(info.title)}">` : ""}
+            <span class="kt-dur-badge" style="color:var(--accent-teal);font-weight:700;">${esc(info.videoCount || (plVideos.length + " 本の動画"))}</span>
+          </div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:12px;font-weight:700;color:var(--accent-teal);margin-bottom:4px;">プレイリスト</div>
+            <h1 class="kt-ch-title">${esc(info.title)}</h1>
+            <div class="kt-ch-meta">
+              ${info.author ? (info.authorId
+                ? `<button type="button" class="kt-card-channel-btn" id="kt-pl-author-btn"><span>${esc(info.author)}</span></button>`
+                : `<span style="color:var(--accent-teal);font-weight:600;">${esc(info.author)}</span>`) : ""}
+              ${info.videoCount ? `<span>${esc(info.videoCount)}</span>` : ""}
+            </div>
+            ${info.description ? `
+              <div style="margin-top:8px;">
+                <button type="button" class="kt-tab-btn" id="kt-pl-desc-btn" style="height:28px;padding:0;font-size:12px;">概要を表示 ▼</button>
+                <div id="kt-pl-desc-body" style="display:none;margin-top:6px;font-size:12.5px;color:#cbd5e1;white-space:pre-wrap;word-break:break-word;line-height:1.55;">${esc(info.description)}</div>
+              </div>
+            ` : ""}
+            <div class="kt-pl-actions">
+              <button type="button" class="kt-pl-btn-primary" id="kt-pl-play-all" ${plVideos.length === 0 ? "disabled" : ""}>▶ すべて再生</button>
+              <button type="button" class="kt-pl-btn-secondary" id="kt-pl-play-audio" ${plVideos.length === 0 ? "disabled" : ""}>🎧 音声で連続再生</button>
+            </div>
+          </div>
+        </div>
+        <div id="kt-pl-list-wrap"></div>
+      `;
+
+      applyBase64Images(mainEl);
+
+      const authorBtn = document.getElementById("kt-pl-author-btn");
+      if (authorBtn && info.authorId) {
+        authorBtn.addEventListener("click", () => openChannel(info.authorId, "EgZ2aWRlb3PyBgQKAjoA", true));
+      }
+      const descBtn = document.getElementById("kt-pl-desc-btn");
+      const descBody = document.getElementById("kt-pl-desc-body");
+      if (descBtn && descBody) {
+        let open = false;
+        descBtn.addEventListener("click", () => {
+          open = !open;
+          descBody.style.display = open ? "block" : "none";
+          descBtn.textContent = open ? "概要を閉じる ▲" : "概要を表示 ▼";
+        });
+      }
+      document.getElementById("kt-pl-play-all").addEventListener("click", () => {
+        if (!plVideos[0]) return;
+        openWatch(plVideos[0].videoId, true, {
+          playlistId: cleanPlId,
+          initialQueue: plVideos.slice(),
+          queueTitle: info.title,
+          preferredMode: "normal"
+        });
+      });
+      document.getElementById("kt-pl-play-audio").addEventListener("click", () => {
+        if (!plVideos[0]) return;
+        openWatch(plVideos[0].videoId, true, {
+          playlistId: cleanPlId,
+          initialQueue: plVideos.slice(),
+          queueTitle: info.title,
+          preferredMode: "audio"
+        });
+      });
+
+      const listWrap = document.getElementById("kt-pl-list-wrap");
+      if (plVideos.length === 0) {
+        listWrap.innerHTML = `<div style="padding:36px;text-align:center;color:var(--text-secondary);">再生できる動画が見つかりませんでした。</div>`;
+        return;
+      }
+
+      const listEl = document.createElement("div");
+      listEl.className = "kt-pl-list";
+      const createPlRowEl = (v, idx) => {
+        const row = document.createElement("div");
+        row.className = "kt-pl-row";
+        row.innerHTML = `
+          <span class="kt-pl-idx">${idx + 1}</span>
+          <div class="kt-pl-row-thumb">
+            <img class="kt-img-loading" data-b64-src="${esc(v.thumbnail)}" data-b64-vid="${esc(v.videoId)}" alt="${esc(v.title)}">
+            ${v.duration && !v.isLive ? `<span class="kt-dur-badge">${esc(v.duration)}</span>` : ""}
+          </div>
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;">
+            <div class="kt-card-title">${esc(v.title)}</div>
+            <div class="kt-card-channel">${esc(v.channelName)}</div>
+            ${(v.views || v.published) ? `<div class="kt-card-meta">${esc([v.views, v.published].filter(Boolean).join(" • "))}</div>` : ""}
+          </div>
+        `;
+        row.addEventListener("click", () => {
+          openWatch(v.videoId, true, {
+            playlistId: cleanPlId,
+            initialQueue: plVideos.slice(),
+            queueTitle: info.title
+          });
+        });
+        return row;
+      };
+
+      plVideos.forEach((v, idx) => listEl.appendChild(createPlRowEl(v, idx)));
+      listWrap.appendChild(listEl);
+      applyBase64Images(listEl);
+
+      if (nextToken) {
+        const moreWrap = document.createElement("div");
+        moreWrap.className = "kt-more-wrap";
+        const moreBtn = document.createElement("button");
+        moreBtn.type = "button";
+        moreBtn.className = "kt-more-btn";
+        moreBtn.textContent = "さらに表示";
+        moreWrap.appendChild(moreBtn);
+        listWrap.appendChild(moreWrap);
+
+        const loadMorePl = async () => {
+          if (!nextToken || moreLoading || viewSeqToken !== reqToken || currentView !== "playlist") return;
+          const tok = nextToken;
+          moreLoading = true;
+          moreBtn.disabled = true;
+          moreBtn.textContent = "読み込み中...";
+          try {
+            const cData = await ytInnerTube("browse", { continuation: tok }, "WEB");
+            if (viewSeqToken !== reqToken || currentView !== "playlist") return;
+            const added = extractVideos(cData).filter((v) => !v.isPlaylist);
+            const newTok = extractContinuationToken(cData);
+            const frag = document.createDocumentFragment();
+            added.forEach((v) => {
+              const k = getItemKey(v);
+              if (!seenKeys.has(k)) {
+                seenKeys.add(k);
+                const idx = plVideos.length;
+                plVideos.push(v);
+                frag.appendChild(createPlRowEl(v, idx));
+              }
+            });
+            listEl.appendChild(frag);
+            applyBase64Images(listEl);
+            nextToken = (newTok && newTok !== tok) ? newTok : "";
+            if (!nextToken) {
+              clearActiveAutoLoad();
+              moreWrap.remove();
+            } else {
+              moreBtn.disabled = false;
+              moreBtn.textContent = "さらに表示";
+            }
+          } catch (_) {
+            if (viewSeqToken === reqToken) {
+              moreBtn.disabled = false;
+              moreBtn.textContent = "さらに表示";
+            }
+          } finally {
+            moreLoading = false;
+          }
+        };
+
+        moreBtn.addEventListener("click", loadMorePl);
+        bindAutoLoad(moreWrap, loadMorePl);
+      }
+    } catch (err) {
+      if (viewSeqToken !== reqToken) return;
+      mainEl.innerHTML = `
+        <div style="background:var(--bg-surface);border:1px solid var(--border-hairline);border-radius:12px;padding:24px;text-align:center;">
+          <p style="font-weight:700;margin-bottom:8px;">プレイリストの読み込みに失敗しました</p>
+          <p style="font-size:13px;color:var(--text-secondary);margin-bottom:14px;">${esc(err && err.message || err)}</p>
+          <button type="button" class="kt-mode-btn active" id="kt-retry-pl">再試行</button>
+        </div>
+      `;
+      const retry = document.getElementById("kt-retry-pl");
+      if (retry) retry.addEventListener("click", () => openPlaylist(cleanPlId, false));
     }
   }
 
@@ -2877,8 +3779,7 @@ button, input, select {
         if (replyNextTok) {
           const moreBtn = document.createElement("button");
           moreBtn.type = "button";
-          moreBtn.className = "kt-reply-toggle";
-          moreBtn.style.alignSelf = "flex-start";
+          moreBtn.className = "kt-reply-more-btn";
           moreBtn.setAttribute("data-reply-more", "1");
           moreBtn.textContent = "返信をさらに表示";
           moreBtn.addEventListener("click", async () => {
@@ -2972,7 +3873,7 @@ button, input, select {
     return rc;
   }
 
-  async function openWatch(videoId, pushHist = true) {
+  async function openWatch(videoId, pushHist = true, opts = {}) {
     if (pushHist) pushCurrentToHistory();
 
     clearActiveAutoLoad();
@@ -2986,6 +3887,18 @@ button, input, select {
     const reqToken = ++viewSeqToken;
     currentView = "watch";
     currentVideoId = videoId;
+    const targetPlId = opts && opts.playlistId ? String(opts.playlistId).replace(/^VL/, "") : "";
+    if (targetPlId) {
+      activePlaylistId = targetPlId;
+      if (opts.queueTitle) playlistQueueTitle = String(opts.queueTitle);
+      if (Array.isArray(opts.initialQueue) && opts.initialQueue.length > 0) {
+        playlistQueue = opts.initialQueue.slice();
+      }
+    } else {
+      activePlaylistId = "";
+      playlistQueueTitle = "";
+      playlistQueue = [];
+    }
     updateHeaderState();
     window.scrollTo({ top: 0, behavior: "instant" });
 
@@ -3046,6 +3959,7 @@ button, input, select {
         </div>
 
         <div>
+          <div id="kt-watch-queue-slot"></div>
           <h2 class="kt-section-heading">関連動画</h2>
           <div class="kt-related-list" id="kt-related-list">
             <div style="font-size:13px;color:var(--text-secondary);">読み込み中...</div>
@@ -3072,11 +3986,19 @@ button, input, select {
     const descEl = document.getElementById("kt-w-desc");
     const descToggle = document.getElementById("kt-desc-toggle");
     const commentsEl = document.getElementById("kt-comments-list");
+    const queueSlotEl = document.getElementById("kt-watch-queue-slot");
     const relatedEl = document.getElementById("kt-related-list");
 
     applyBase64Images(audioStageEl);
 
-    document.getElementById("kt-w-reload").addEventListener("click", () => openWatch(videoId, false));
+    document.getElementById("kt-w-reload").addEventListener("click", () => {
+      openWatch(videoId, false, activePlaylistId ? {
+        playlistId: activePlaylistId,
+        initialQueue: playlistQueue,
+        queueTitle: playlistQueueTitle,
+        preferredMode: opts && opts.preferredMode
+      } : {});
+    });
     document.getElementById("kt-w-copy").addEventListener("click", async () => {
       const shareUrl = "https://www.youtube.com/watch?v=" + encodeURIComponent(videoId);
       try {
@@ -3096,9 +4018,10 @@ button, input, select {
     });
 
     try {
+      const nextPayload = targetPlId ? { videoId, playlistId: targetPlId } : { videoId };
       const [streamInfo, nextData] = await Promise.all([
         resolveDirectStreams(videoId),
-        ytInnerTube("next", { videoId }, "WEB").catch(() => null)
+        ytInnerTube("next", nextPayload, "WEB").catch(() => null)
       ]);
 
       if (viewSeqToken !== reqToken || currentView !== "watch" || currentVideoId !== videoId) return;
@@ -3177,6 +4100,7 @@ button, input, select {
           audioEl.removeAttribute("src");
         }
         safeSetTime(videoEl, cur);
+        applyGoogleMediaSession();
         videoEl.play().catch(() => {
           videoEl.muted = true;
           videoEl.play().catch(() => {});
@@ -3197,7 +4121,122 @@ button, input, select {
         if (audioTrackEl) audioTrackEl.textContent = fmt.label || "音声トラック";
         audioOnlyEl.src = fmt.url;
         safeSetTime(audioOnlyEl, cur);
+        applyGoogleMediaSession();
         audioOnlyEl.play().catch(() => {});
+      }
+
+      function playPlaylistOffset(delta) {
+        if (!activePlaylistId || playlistQueue.length === 0) return;
+        const curIdx = playlistQueue.findIndex((q) => q.videoId === videoId);
+        let nextIdx = -1;
+        if (playlistShuffle && delta > 0 && playlistQueue.length > 1) {
+          const candidates = playlistQueue.map((_, i) => i).filter((i) => i !== curIdx);
+          nextIdx = candidates[Math.floor(Math.random() * candidates.length)];
+        } else if (curIdx === -1) {
+          nextIdx = 0;
+        } else {
+          nextIdx = curIdx + delta;
+          if (nextIdx >= playlistQueue.length) {
+            if (playlistLoop) nextIdx = 0;
+            else return;
+          } else if (nextIdx < 0) {
+            if (playlistLoop) nextIdx = playlistQueue.length - 1;
+            else nextIdx = 0;
+          }
+        }
+        const nextItem = playlistQueue[nextIdx];
+        if (!nextItem || !nextItem.videoId) return;
+        openWatch(nextItem.videoId, false, {
+          playlistId: activePlaylistId,
+          initialQueue: playlistQueue,
+          queueTitle: playlistQueueTitle,
+          preferredMode: activeMode
+        });
+      }
+
+      function handleTrackEnded() {
+        if (viewSeqToken !== reqToken || !activePlaylistId || playlistQueue.length === 0 || !playlistAutoplay) return;
+        playPlaylistOffset(1);
+      }
+
+      if (targetPlId && nextData) {
+        const panel = extractPlaylistPanel(nextData);
+        if (panel.title) playlistQueueTitle = panel.title;
+        if (panel.items.length > 0 && (!opts.initialQueue || opts.initialQueue.length === 0)) {
+          playlistQueue = panel.items;
+        } else if (panel.items.length > 0 && opts.initialQueue && opts.initialQueue.length > 0) {
+          const seenQ = new Set(opts.initialQueue.map((q) => q.videoId));
+          const extra = panel.items.filter((q) => !seenQ.has(q.videoId));
+          if (extra.length > 0) playlistQueue = [...opts.initialQueue, ...extra];
+        }
+      }
+
+      if (activePlaylistId && playlistQueue.length > 0) {
+        const renderWatchQueue = () => {
+          const curIdx = Math.max(1, playlistQueue.findIndex((q) => q.videoId === videoId) + 1);
+          queueSlotEl.innerHTML = `
+            <div class="kt-queue-box">
+              <div class="kt-queue-head">
+                <button type="button" class="kt-queue-title-btn" id="kt-q-open-pl">
+                  <div style="font-size:11px;font-weight:700;color:var(--accent-teal);">
+                    プレイリスト再生中 <span style="color:var(--text-secondary);">(${curIdx} / ${playlistQueue.length})</span>
+                  </div>
+                  <div class="kt-queue-name">${esc(playlistQueueTitle || "プレイリスト")}</div>
+                </button>
+                <div class="kt-queue-controls">
+                  <button type="button" class="kt-queue-btn" id="kt-q-prev">⏮ 前へ</button>
+                  <button type="button" class="kt-queue-btn" id="kt-q-next">次へ ⏭</button>
+                  <button type="button" class="kt-queue-btn ${playlistAutoplay ? "active" : ""}" id="kt-q-auto">連続 ${playlistAutoplay ? "ON" : "OFF"}</button>
+                  <button type="button" class="kt-queue-btn ${playlistLoop ? "teal-active" : ""}" id="kt-q-loop">🔁 ループ</button>
+                  <button type="button" class="kt-queue-btn ${playlistShuffle ? "teal-active" : ""}" id="kt-q-shuf">🔀 シャッフル</button>
+                </div>
+              </div>
+              <div class="kt-queue-list" id="kt-q-list"></div>
+            </div>
+          `;
+          document.getElementById("kt-q-open-pl").addEventListener("click", () => openPlaylist(activePlaylistId, true));
+          document.getElementById("kt-q-prev").addEventListener("click", () => playPlaylistOffset(-1));
+          document.getElementById("kt-q-next").addEventListener("click", () => playPlaylistOffset(1));
+          document.getElementById("kt-q-auto").addEventListener("click", () => { playlistAutoplay = !playlistAutoplay; renderWatchQueue(); });
+          document.getElementById("kt-q-loop").addEventListener("click", () => { playlistLoop = !playlistLoop; renderWatchQueue(); });
+          document.getElementById("kt-q-shuf").addEventListener("click", () => { playlistShuffle = !playlistShuffle; renderWatchQueue(); });
+          const qListEl = document.getElementById("kt-q-list");
+          playlistQueue.forEach((q, idx) => {
+            const isCur = q.videoId === videoId;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "kt-queue-item" + (isCur ? " current" : "");
+            btn.innerHTML = `
+              <span style="width:20px;text-align:center;font-size:11px;font-weight:700;color:${isCur ? "var(--accent-orange)" : "var(--text-muted)"};flex-shrink:0;">${isCur ? "▶" : (idx + 1)}</span>
+              <div class="kt-queue-thumb">
+                <img class="kt-img-loading" data-b64-src="${esc(q.thumbnail)}" data-b64-vid="${esc(q.videoId)}" alt="${esc(q.title)}">
+                ${q.duration ? `<span class="kt-dur-badge" style="font-size:9.5px;padding:1px 4px;">${esc(q.duration)}</span>` : ""}
+              </div>
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:12px;font-weight:700;line-height:1.35;color:${isCur ? "var(--accent-orange)" : "var(--text-primary)"};display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${esc(q.title)}</div>
+                <div style="font-size:11px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${esc(q.channelName)}</div>
+              </div>
+            `;
+            btn.addEventListener("click", () => {
+              openWatch(q.videoId, false, {
+                playlistId: activePlaylistId,
+                initialQueue: playlistQueue,
+                queueTitle: playlistQueueTitle,
+                preferredMode: activeMode
+              });
+            });
+            qListEl.appendChild(btn);
+          });
+          applyBase64Images(qListEl);
+        };
+        renderWatchQueue();
+        if (playlistQueue.length > 1) {
+          setMediaSessionTrackHandlers(() => playPlaylistOffset(-1), () => playPlaylistOffset(1));
+        } else {
+          setMediaSessionTrackHandlers(null, null);
+        }
+      } else {
+        setMediaSessionTrackHandlers(null, null);
       }
 
       function tryNextFallbackTrack() {
@@ -3241,9 +4280,13 @@ button, input, select {
         tryNextFallbackTrack();
       });
       audioOnlyEl.addEventListener("error", tryNextAudioFallbackTrack);
+      videoEl.addEventListener("ended", handleTrackEnded);
+      audioOnlyEl.addEventListener("ended", handleTrackEnded);
 
-      // Audio/Video Sync Listeners for High Quality Stream
+      // Audio/Video Sync & MediaSession Listeners
+      audioOnlyEl.addEventListener("play", applyGoogleMediaSession);
       videoEl.addEventListener("play", () => {
+        applyGoogleMediaSession();
         if (activeAudioUrl && audioEl.src) {
           if (Math.abs(audioEl.currentTime - videoEl.currentTime) > 0.2) {
             try { audioEl.currentTime = videoEl.currentTime; } catch (_) {}
@@ -3375,11 +4418,20 @@ button, input, select {
       btnHq.addEventListener("click", () => activateHqMode(true));
       btnAudio.addEventListener("click", () => activateAudioMode(true));
 
-      if (streamInfo && (streamInfo.combined.length > 0 || streamInfo.hlsManifestUrl)) {
-        activateNormalMode(false);
-      } else if (streamInfo && streamInfo.hqList.length > 0) {
+      const pref = opts && opts.preferredMode;
+      const canNormal = Boolean(streamInfo && (streamInfo.combined.length > 0 || streamInfo.hlsManifestUrl));
+      const canHq = Boolean(streamInfo && streamInfo.hqList.length > 0);
+      const canAudio = Boolean(streamInfo && streamInfo.audioList.length > 0);
+
+      if (pref === "audio" && canAudio) {
+        activateAudioMode(false);
+      } else if (pref === "hq" && canHq) {
         activateHqMode(false);
-      } else if (streamInfo && streamInfo.audioList.length > 0) {
+      } else if (canNormal) {
+        activateNormalMode(false);
+      } else if (canHq) {
+        activateHqMode(false);
+      } else if (canAudio) {
         activateAudioMode(false);
       } else {
         populateQualityDropdown([]);
@@ -3387,8 +4439,9 @@ button, input, select {
         statusEl.textContent = "ストリームを取得できませんでした。再取得をお試しください。" + (streamInfo && streamInfo.diag ? " [" + streamInfo.diag + "]" : "");
       }
 
-      // Related videos + auto-load on scroll
-      let related = nextData ? extractVideos(nextData) : [];
+      // Related videos + auto-load on scroll (scoped to secondaryResults)
+      const secRoot = (nextData && nextData.contents && nextData.contents.twoColumnWatchNextResults && nextData.contents.twoColumnWatchNextResults.secondaryResults) || nextData;
+      let related = secRoot ? extractVideos(secRoot) : [];
       let relNextTok = meta.relatedToken || "";
       if (related.length === 0 && finalTitle) {
         const sr = await ytInnerTube("search", { query: finalTitle, params: "EgIQAQ==" }, "WEB").catch(() => null);
@@ -3399,7 +4452,7 @@ button, input, select {
       }
       const seenRel = new Set([videoId]);
       const filteredRel = related.filter((r) => {
-        if (seenRel.has(r.videoId)) return false;
+        if (r.isPlaylist || seenRel.has(r.videoId)) return false;
         seenRel.add(r.videoId);
         return true;
       });
@@ -3553,7 +4606,9 @@ button, input, select {
       return;
     }
     if (prev.view === "watch" && prev.videoId) {
-      openWatch(prev.videoId, false);
+      openWatch(prev.videoId, false, prev.playlistId ? { playlistId: prev.playlistId } : {});
+    } else if (prev.view === "playlist" && prev.playlistId) {
+      openPlaylist(prev.playlistId, false);
     } else if (prev.view === "channel" && prev.channelId) {
       openChannel(prev.channelId, prev.channelParams || "", false);
     } else {
@@ -3566,7 +4621,12 @@ button, input, select {
     const raw = searchInput.value.trim();
     if (!raw) return;
     const vid = extractVideoIdFromInput(raw);
-    if (vid) {
+    const plId = extractPlaylistIdFromInput(raw);
+    if (vid && plId) {
+      openWatch(vid, true, { playlistId: plId });
+    } else if (plId) {
+      openPlaylist(plId, true);
+    } else if (vid) {
       openWatch(vid, true);
     } else {
       loadFeed({ category: currentCategory, query: raw });
@@ -3582,7 +4642,13 @@ button, input, select {
 
   refreshBtn.addEventListener("click", () => {
     if (currentView === "watch" && currentVideoId) {
-      openWatch(currentVideoId, false);
+      openWatch(currentVideoId, false, activePlaylistId ? {
+        playlistId: activePlaylistId,
+        initialQueue: playlistQueue,
+        queueTitle: playlistQueueTitle
+      } : {});
+    } else if (currentView === "playlist" && currentPlaylistId) {
+      openPlaylist(currentPlaylistId, false);
     } else if (currentView === "channel" && currentChannelId) {
       openChannel(currentChannelId, currentChannelParams || "", false);
     } else {

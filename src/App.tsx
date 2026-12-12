@@ -8,9 +8,15 @@ import {
   Download,
   Headphones,
   Link2,
+  ListMusic,
   MessageSquare,
+  Play,
+  Repeat,
   RotateCw,
   Search,
+  Shuffle,
+  SkipBack,
+  SkipForward,
   ThumbsUp,
   User,
 } from 'lucide-react';
@@ -26,6 +32,9 @@ interface VideoItem {
   duration: string;
   isLive: boolean;
   thumbnail: string;
+  isPlaylist?: boolean;
+  playlistId?: string;
+  videoCountText?: string;
 }
 
 interface StreamFormat {
@@ -91,14 +100,25 @@ interface ChannelInfo {
   activeParams: string;
 }
 
+interface PlaylistInfo {
+  playlistId: string;
+  title: string;
+  author: string;
+  authorId?: string;
+  videoCount: string;
+  description: string;
+  thumbnail: string;
+}
+
 type CategoryKey = 'trend' | 'music' | 'gaming' | 'anime' | 'live' | 'tech';
 type StreamMode = 'normal' | 'hq' | 'audio';
 
 interface HistoryEntry {
-  view: 'feed' | 'watch' | 'channel';
+  view: 'feed' | 'watch' | 'channel' | 'playlist';
   category?: CategoryKey;
   query?: string;
   videoId?: string;
+  playlistId?: string;
   channelId?: string;
   channelParams?: string;
 }
@@ -347,12 +367,119 @@ function extractVideoIdFromInput(input: string): string {
   return '';
 }
 
+function extractPlaylistIdFromInput(input: string): string {
+  const s = input.trim();
+  if (/^(PL|OLAK5uy_|UU|FL|RD|LL)[A-Za-z0-9_-]{10,}$/.test(s)) return s;
+  if (/^VL(PL|OLAK5uy_|UU|FL|RD|LL)[A-Za-z0-9_-]{10,}$/.test(s)) {
+    return s.slice(2);
+  }
+  try {
+    const u = new URL(s.startsWith('http') ? s : `https://${s}`);
+    const list = u.searchParams.get('list');
+    if (list && /^[A-Za-z0-9_-]{12,}$/.test(list)) return list;
+  } catch {
+    // not a URL
+  }
+  return '';
+}
+
+function getItemKey(v: VideoItem): string {
+  return v.isPlaylist && v.playlistId ? `pl:${v.playlistId}` : `vid:${v.videoId}`;
+}
+
 function parseLockupViewModel(lvm: Record<string, any>): VideoItem | null {
-  const vid = String(lvm?.contentId || '');
-  if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) return null;
+  const contentType = String(lvm?.contentType || '');
+  const contentId = String(lvm?.contentId || '');
+  const tapCmd =
+    lvm?.rendererContext?.commandContext?.onTap?.innertubeCommand;
+  const watchEp = tapCmd?.watchEndpoint;
+  const browseEpId = String(tapCmd?.browseEndpoint?.browseId || '');
+  const isCollectionThumb = Boolean(
+    lvm?.contentImage?.collectionThumbnailViewModel
+  );
+  const looksLikePlaylistId =
+    /^(PL|OLAK5uy_|UU|FL|RD|LL)[A-Za-z0-9_-]{10,}$/.test(contentId) ||
+    browseEpId.startsWith('VL');
+  const isPlaylist =
+    contentType === 'LOCKUP_CONTENT_TYPE_PLAYLIST' ||
+    isCollectionThumb ||
+    looksLikePlaylistId;
+
   const meta = lvm?.metadata?.lockupMetadataViewModel;
-  const title = getText(meta?.title) || 'YouTube Video';
   const rows: any[] = meta?.metadata?.contentMetadataViewModel?.metadataRows || [];
+
+  if (isPlaylist) {
+    const plId =
+      (contentId && !/^[A-Za-z0-9_-]{11}$/.test(contentId) ? contentId : '') ||
+      String(watchEp?.playlistId || '') ||
+      browseEpId.replace(/^VL/, '');
+    if (!plId) return null;
+
+    const firstVid = String(watchEp?.videoId || '');
+    const title = getText(meta?.title) || 'プレイリスト';
+    let channelName = '';
+    let channelId = '';
+    let channelAvatar = '';
+    if (rows[0]?.metadataParts?.[0]) {
+      channelName = getText(rows[0].metadataParts[0].text);
+      const cmdRun = rows[0].metadataParts[0]?.text?.commandRuns?.[0];
+      channelId =
+        cmdRun?.onTap?.innertubeCommand?.browseEndpoint?.browseId || '';
+    }
+    const avVm = meta?.image?.decoratedAvatarViewModel;
+    if (avVm) {
+      if (!channelId) {
+        channelId =
+          avVm?.rendererContext?.commandContext?.onTap?.innertubeCommand
+            ?.browseEndpoint?.browseId || '';
+      }
+      const avSources = avVm?.avatar?.avatarViewModel?.image?.sources;
+      if (Array.isArray(avSources) && avSources.length > 0) {
+        channelAvatar = String(avSources[0]?.url || '');
+      }
+    }
+
+    const primThumbVm =
+      lvm?.contentImage?.collectionThumbnailViewModel?.primaryThumbnail
+        ?.thumbnailViewModel || lvm?.contentImage?.thumbnailViewModel;
+    const imgSources = primThumbVm?.image?.sources;
+    let badgeText = '';
+    const overlays: any[] = primThumbVm?.overlays || [];
+    for (const ov of overlays) {
+      const badges: any[] =
+        ov?.thumbnailOverlayBadgeViewModel?.thumbnailBadges ||
+        ov?.thumbnailBottomOverlayViewModel?.badges ||
+        [];
+      for (const b of badges) {
+        const t = b?.thumbnailBadgeViewModel?.text;
+        if (t) {
+          badgeText = String(t);
+          break;
+        }
+      }
+      if (badgeText) break;
+    }
+
+    return {
+      videoId: firstVid || plId,
+      playlistId: plId,
+      isPlaylist: true,
+      videoCountText: badgeText || 'プレイリスト',
+      title,
+      channelName: channelName || 'YouTube',
+      channelId,
+      channelAvatar,
+      views: '',
+      published: '',
+      duration: badgeText || 'プレイリスト',
+      isLive: false,
+      thumbnail: pickThumb(imgSources, firstVid),
+    };
+  }
+
+  const vid = contentId || String(watchEp?.videoId || '');
+  if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) return null;
+  const title = getText(meta?.title) || 'YouTube Video';
   let channelName = '';
   let channelId = '';
   let channelAvatar = '';
@@ -386,7 +513,10 @@ function parseLockupViewModel(lvm: Record<string, any>): VideoItem | null {
   let duration = '';
   const overlays: any[] = lvm?.contentImage?.thumbnailViewModel?.overlays || [];
   for (const ov of overlays) {
-    const badges: any[] = ov?.thumbnailBottomOverlayViewModel?.badges || [];
+    const badges: any[] =
+      ov?.thumbnailBottomOverlayViewModel?.badges ||
+      ov?.thumbnailOverlayBadgeViewModel?.thumbnailBadges ||
+      [];
     for (const b of badges) {
       const t = b?.thumbnailBadgeViewModel?.text;
       if (t) {
@@ -422,8 +552,14 @@ function extractVideos(root: unknown): VideoItem[] {
     }
     const obj = node as Record<string, any>;
     const vr = obj.videoRenderer || obj.compactVideoRenderer || obj.gridVideoRenderer;
-    if (vr && vr.videoId && !seen.has(vr.videoId)) {
-      seen.add(vr.videoId);
+    const pvr = obj.playlistVideoRenderer;
+    const pr =
+      obj.playlistRenderer ||
+      obj.gridPlaylistRenderer ||
+      obj.compactPlaylistRenderer;
+
+    if (vr && vr.videoId && !seen.has(`vid:${vr.videoId}`)) {
+      seen.add(`vid:${vr.videoId}`);
       const len = getText(vr.lengthText);
       const badgeLive =
         Array.isArray(vr.badges) &&
@@ -453,10 +589,56 @@ function extractVideos(root: unknown): VideoItem[] {
         isLive: badgeLive || len === 'LIVE',
         thumbnail: pickThumb(vr.thumbnail?.thumbnails, vr.videoId),
       });
+    } else if (pvr && pvr.videoId && !seen.has(`vid:${pvr.videoId}`)) {
+      seen.add(`vid:${pvr.videoId}`);
+      const byline = pvr.shortBylineText || pvr.longBylineText;
+      const channelId =
+        byline?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId || '';
+      const infoRuns = pvr.videoInfo?.runs;
+      items.push({
+        videoId: pvr.videoId,
+        title: getText(pvr.title) || 'YouTube Video',
+        channelName: getText(byline) || 'YouTube',
+        channelId,
+        views: Array.isArray(infoRuns) && infoRuns[0] ? getText(infoRuns[0]) : '',
+        published: Array.isArray(infoRuns) && infoRuns[2] ? getText(infoRuns[2]) : '',
+        duration: getText(pvr.lengthText),
+        isLive: false,
+        thumbnail: pickThumb(pvr.thumbnail?.thumbnails, pvr.videoId),
+      });
+    } else if (pr && pr.playlistId && !seen.has(`pl:${pr.playlistId}`)) {
+      seen.add(`pl:${pr.playlistId}`);
+      const byline = pr.longBylineText || pr.shortBylineText;
+      const channelId =
+        byline?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId || '';
+      const firstVid = String(pr.navigationEndpoint?.watchEndpoint?.videoId || '');
+      const countTxt =
+        getText(pr.videoCountText || pr.videoCountShortText) ||
+        (pr.videoCount ? `${pr.videoCount} 本の動画` : 'プレイリスト');
+      const thumbs =
+        pr.thumbnails?.[0]?.thumbnails ||
+        pr.thumbnail?.thumbnails ||
+        pr.thumbnailRenderer?.playlistVideoThumbnailRenderer?.thumbnail
+          ?.thumbnails;
+      items.push({
+        videoId: firstVid || pr.playlistId,
+        playlistId: pr.playlistId,
+        isPlaylist: true,
+        videoCountText: countTxt,
+        title: getText(pr.title) || 'プレイリスト',
+        channelName: getText(byline) || 'YouTube',
+        channelId,
+        views: '',
+        published: '',
+        duration: countTxt,
+        isLive: false,
+        thumbnail: pickThumb(thumbs, firstVid),
+      });
     } else if (obj.lockupViewModel) {
       const parsed = parseLockupViewModel(obj.lockupViewModel);
-      if (parsed && !seen.has(parsed.videoId)) {
-        seen.add(parsed.videoId);
+      const k = parsed ? getItemKey(parsed) : '';
+      if (parsed && !seen.has(k)) {
+        seen.add(k);
         items.push(parsed);
       }
     }
@@ -465,6 +647,10 @@ function extractVideos(root: unknown): VideoItem[] {
         k === 'videoRenderer' ||
         k === 'compactVideoRenderer' ||
         k === 'gridVideoRenderer' ||
+        k === 'playlistVideoRenderer' ||
+        k === 'playlistRenderer' ||
+        k === 'gridPlaylistRenderer' ||
+        k === 'compactPlaylistRenderer' ||
         k === 'lockupViewModel'
       ) {
         continue;
@@ -491,9 +677,31 @@ function extractContinuationToken(node: unknown): string {
     const obj = n as Record<string, any>;
     const cir = obj.continuationItemRenderer;
     if (cir) {
-      const found =
+      let found =
         cir?.continuationEndpoint?.continuationCommand?.token ||
         cir?.button?.buttonRenderer?.command?.continuationCommand?.token ||
+        cir?.button?.buttonViewModel?.onTap?.innertubeCommand
+          ?.continuationCommand?.token ||
+        '';
+      if (!found && Array.isArray(cir?.button?.buttonRenderer?.command?.commandExecutorCommand?.commands)) {
+        for (const cmd of cir.button.buttonRenderer.command.commandExecutorCommand.commands) {
+          if (cmd?.continuationCommand?.token) {
+            found = cmd.continuationCommand.token;
+            break;
+          }
+        }
+      }
+      if (found) {
+        tok = String(found);
+        return;
+      }
+    }
+    const civm = obj.continuationItemViewModel;
+    if (civm) {
+      const found =
+        civm?.continuationCommand?.innertubeCommand?.continuationCommand
+          ?.token ||
+        civm?.continuationCommand?.continuationCommand?.token ||
         '';
       if (found) {
         tok = String(found);
@@ -686,12 +894,8 @@ function extractCommentsPage(resData: any): {
         if (cKey && payloadByKey.has(cKey)) {
           pushPayload(payloadByKey.get(cKey));
         }
-      } else if (item?.continuationItemRenderer) {
-        const t =
-          item.continuationItemRenderer?.continuationEndpoint
-            ?.continuationCommand?.token ||
-          item.continuationItemRenderer?.button?.buttonRenderer?.command
-            ?.continuationCommand?.token;
+      } else if (item?.continuationItemRenderer || item?.continuationItemViewModel) {
+        const t = extractContinuationToken(item);
         if (t) nextToken = String(t);
       }
     }
@@ -816,6 +1020,136 @@ function parseChannelBrowse(
   };
 }
 
+function parsePlaylistBrowse(
+  data: any,
+  playlistId: string
+): { info: PlaylistInfo; videos: VideoItem[]; nextToken: string } {
+  const cleanId = playlistId.replace(/^VL/, '');
+  let title = '';
+  let author = '';
+  let authorId = '';
+  let videoCount = '';
+  let description = '';
+  let thumbnail = '';
+
+  const vm = data?.header?.pageHeaderRenderer?.content?.pageHeaderViewModel;
+  if (vm) {
+    title =
+      getText(vm.title?.dynamicTextViewModel?.text) ||
+      data?.header?.pageHeaderRenderer?.pageTitle ||
+      '';
+    const rows: any[] =
+      vm.metadata?.contentMetadataViewModel?.metadataRows || [];
+    for (const r of rows) {
+      const parts: any[] = r?.metadataParts || [];
+      for (const p of parts) {
+        const avStackText = p?.avatarStack?.avatarStackViewModel?.text;
+        if (avStackText) {
+          author = author || getText(avStackText);
+          const runs = avStackText?.commandRuns;
+          if (Array.isArray(runs)) {
+            for (const cr of runs) {
+              const bid = cr?.onTap?.innertubeCommand?.browseEndpoint?.browseId;
+              if (bid && !authorId) authorId = String(bid);
+            }
+          }
+        }
+        const t = getText(p?.text);
+        if (!t) continue;
+        if (
+          (t.includes('本') || t.includes('video')) &&
+          /\d/.test(t) &&
+          !videoCount
+        ) {
+          videoCount = t;
+        }
+      }
+    }
+    description =
+      vm.description?.descriptionPreviewViewModel?.description?.content || '';
+    const heroImgs =
+      vm.heroImage?.contentPreviewImageViewModel?.image?.sources || [];
+    if (Array.isArray(heroImgs) && heroImgs.length > 0) {
+      thumbnail = String(heroImgs[heroImgs.length - 1]?.url || '');
+    }
+  }
+
+  const phr = data?.header?.playlistHeaderRenderer;
+  if (phr) {
+    title = title || getText(phr.title);
+    author = author || getText(phr.ownerText);
+    authorId =
+      authorId ||
+      phr?.ownerEndpoint?.browseEndpoint?.browseId ||
+      phr?.ownerText?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId ||
+      '';
+    videoCount = videoCount || getText(phr.numVideosText);
+    description = description || getText(phr.descriptionText);
+    const bImgs =
+      phr?.playlistHeaderBanner?.heroPlaylistThumbnailRenderer?.thumbnail
+        ?.thumbnails || [];
+    if (!thumbnail && bImgs.length > 0) {
+      thumbnail = String(bImgs[bImgs.length - 1]?.url || '');
+    }
+  }
+
+  const videos = extractVideos(data?.contents || data).filter((v) => !v.isPlaylist);
+  const nextToken = extractContinuationToken(data?.contents || data);
+  if (!thumbnail && videos[0]?.thumbnail) {
+    thumbnail = videos[0].thumbnail;
+  }
+
+  return {
+    info: {
+      playlistId: cleanId,
+      title: title || 'プレイリスト',
+      author,
+      authorId,
+      videoCount: videoCount || (videos.length > 0 ? `${videos.length} 本の動画` : ''),
+      description,
+      thumbnail,
+    },
+    videos,
+    nextToken,
+  };
+}
+
+function extractPlaylistPanel(nextData: any): {
+  title: string;
+  author: string;
+  items: VideoItem[];
+} {
+  const pl = nextData?.contents?.twoColumnWatchNextResults?.playlist?.playlist;
+  if (!pl || !Array.isArray(pl.contents)) {
+    return { title: '', author: '', items: [] };
+  }
+  const items: VideoItem[] = [];
+  const seen = new Set<string>();
+  for (const entry of pl.contents) {
+    const pvr = entry?.playlistPanelVideoRenderer;
+    if (!pvr || !pvr.videoId || seen.has(pvr.videoId)) continue;
+    seen.add(pvr.videoId);
+    const byline = pvr.shortBylineText || pvr.longBylineText;
+    items.push({
+      videoId: String(pvr.videoId),
+      title: getText(pvr.title) || 'YouTube Video',
+      channelName: getText(byline) || 'YouTube',
+      channelId:
+        byline?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId || '',
+      views: '',
+      published: '',
+      duration: getText(pvr.lengthText),
+      isLive: false,
+      thumbnail: pickThumb(pvr.thumbnail?.thumbnails, String(pvr.videoId)),
+    });
+  }
+  return {
+    title: String(pl.title || getText(pl.titleText) || ''),
+    author: getText(pl.ownerName || pl.longBylineText || pl.shortBylineText),
+    items,
+  };
+}
+
 function normalizeImageUrl(raw: string): string {
   const s = String(raw || '').trim();
   if (!s) return '';
@@ -909,13 +1243,16 @@ export default function App() {
   const [category, setCategory] = useState<CategoryKey>('trend');
   const [searchInput, setSearchInput] = useState<string>('');
   const [activeQuery, setActiveQuery] = useState<string>('');
-  const [view, setView] = useState<'feed' | 'watch' | 'channel'>('feed');
+  const [view, setView] = useState<'feed' | 'watch' | 'channel' | 'playlist'>('feed');
   const [history, setHistory] = useState<HistoryEntry[]>([]);
 
   // Feed state
   const [feedLoading, setFeedLoading] = useState<boolean>(true);
   const [feedError, setFeedError] = useState<string>('');
   const [videos, setVideos] = useState<VideoItem[]>([]);
+  const [feedNextToken, setFeedNextToken] = useState<string>('');
+  const [feedEndpoint, setFeedEndpoint] = useState<'search' | 'browse'>('search');
+  const [feedMoreLoading, setFeedMoreLoading] = useState<boolean>(false);
 
   // Watch state
   const [videoId, setVideoId] = useState<string>('');
@@ -939,6 +1276,24 @@ export default function App() {
   const [commentsLoading, setCommentsLoading] = useState<boolean>(false);
   const [commentNextToken, setCommentNextToken] = useState<string>('');
   const [commentsMoreLoading, setCommentsMoreLoading] = useState<boolean>(false);
+
+  // Watch Playlist Queue state
+  const [activePlaylistId, setActivePlaylistId] = useState<string>('');
+  const [playlistQueueTitle, setPlaylistQueueTitle] = useState<string>('');
+  const [playlistQueue, setPlaylistQueue] = useState<VideoItem[]>([]);
+  const [playlistAutoplay, setPlaylistAutoplay] = useState<boolean>(true);
+  const [playlistLoop, setPlaylistLoop] = useState<boolean>(false);
+  const [playlistShuffle, setPlaylistShuffle] = useState<boolean>(false);
+
+  // Playlist View state
+  const [playlistId, setPlaylistId] = useState<string>('');
+  const [playlistInfo, setPlaylistInfo] = useState<PlaylistInfo | null>(null);
+  const [playlistVideos, setPlaylistVideos] = useState<VideoItem[]>([]);
+  const [playlistNextToken, setPlaylistNextToken] = useState<string>('');
+  const [playlistLoading, setPlaylistLoading] = useState<boolean>(false);
+  const [playlistMoreLoading, setPlaylistMoreLoading] = useState<boolean>(false);
+  const [playlistError, setPlaylistError] = useState<string>('');
+  const [playlistDescOpen, setPlaylistDescOpen] = useState<boolean>(false);
 
   // Channel state
   const [channelId, setChannelId] = useState<string>('');
@@ -975,13 +1330,38 @@ export default function App() {
   const audioOnlyRef = useRef<HTMLAudioElement | null>(null);
   const activeAudioUrlRef = useRef<string>('');
   const resumeTimeRef = useRef<number>(0);
+  const feedReqTokenRef = useRef<number>(0);
   const watchReqTokenRef = useRef<number>(0);
   const channelReqTokenRef = useRef<number>(0);
+  const playlistReqTokenRef = useRef<number>(0);
+  const feedSentinelRef = useRef<HTMLDivElement | null>(null);
   const relatedSentinelRef = useRef<HTMLDivElement | null>(null);
   const channelSentinelRef = useRef<HTMLDivElement | null>(null);
+  const playlistSentinelRef = useRef<HTMLDivElement | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
+  }, []);
+
+  useEffect(() => {
+    document.title = 'Google';
+  }, []);
+
+  const applyGoogleMediaSession = useCallback(() => {
+    document.title = 'Google';
+    try {
+      if ('mediaSession' in navigator) {
+        if (typeof MediaMetadata !== 'undefined') {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: 'Google',
+            artist: 'Google',
+            album: 'Google',
+          });
+        }
+      }
+    } catch {
+      // ignore unsupported browsers
+    }
   }, []);
 
   useEffect(() => {
@@ -1251,6 +1631,7 @@ export default function App() {
       const targetQ = opts?.q ?? '';
       const targetRegKey = opts?.regKey ?? regionKey;
       const reg = REGION_META[targetRegKey] || REGION_META['JP|ja'];
+      const reqToken = ++feedReqTokenRef.current;
 
       try {
         videoRef.current?.pause();
@@ -1264,18 +1645,24 @@ export default function App() {
       setActiveQuery(targetQ);
       setFeedLoading(true);
       setFeedError('');
+      setFeedNextToken('');
+      setFeedMoreLoading(false);
 
       try {
         let list: VideoItem[] = [];
+        let nextTok = '';
+        let endpoint: 'search' | 'browse' = 'search';
 
         if (targetQ) {
           const data = await ytInnerTube(
             'search',
-            { query: targetQ, params: 'EgIQAQ==' },
+            { query: targetQ },
             'WEB',
             targetRegKey
           );
           list = extractVideos(data);
+          nextTok = extractContinuationToken(data);
+          endpoint = 'search';
         } else if (targetCat === 'trend') {
           try {
             const browseData = await ytInnerTube(
@@ -1285,6 +1672,10 @@ export default function App() {
               targetRegKey
             );
             list = extractVideos(browseData);
+            if (list.length > 0) {
+              nextTok = extractContinuationToken(browseData);
+              endpoint = 'browse';
+            }
           } catch {
             // fallback to search
           }
@@ -1296,6 +1687,8 @@ export default function App() {
               targetRegKey
             );
             list = extractVideos(searchData);
+            nextTok = extractContinuationToken(searchData);
+            endpoint = 'search';
           }
         } else {
           const catMap = CATEGORY_QUERIES[targetCat];
@@ -1307,19 +1700,65 @@ export default function App() {
             targetRegKey
           );
           list = extractVideos(searchData);
+          nextTok = extractContinuationToken(searchData);
+          endpoint = 'search';
         }
 
+        if (feedReqTokenRef.current !== reqToken) return;
         setVideos(list);
+        setFeedEndpoint(endpoint);
+        setFeedNextToken(nextTok);
       } catch (err) {
-        setFeedError(
-          err instanceof Error ? err.message : '動画一覧の取得に失敗しました'
-        );
+        if (feedReqTokenRef.current === reqToken) {
+          setFeedError(
+            err instanceof Error ? err.message : '動画一覧の取得に失敗しました'
+          );
+        }
       } finally {
-        setFeedLoading(false);
+        if (feedReqTokenRef.current === reqToken) {
+          setFeedLoading(false);
+        }
       }
     },
     [category, regionKey, ytInnerTube]
   );
+
+  const loadMoreFeed = useCallback(async () => {
+    if (!feedNextToken || feedMoreLoading) return;
+    const reqToken = feedReqTokenRef.current;
+    const cont = feedNextToken;
+    setFeedMoreLoading(true);
+    try {
+      const data = await ytInnerTube(
+        feedEndpoint,
+        { continuation: cont },
+        'WEB',
+        regionKey
+      );
+      if (feedReqTokenRef.current !== reqToken) return;
+      const more = extractVideos(data);
+      const nextTok = extractContinuationToken(data);
+      setVideos((prev) => {
+        const seen = new Set(prev.map(getItemKey));
+        const merged = [...prev];
+        for (const item of more) {
+          const k = getItemKey(item);
+          if (!seen.has(k)) {
+            seen.add(k);
+            merged.push(item);
+          }
+        }
+        return merged;
+      });
+      setFeedNextToken(nextTok && nextTok !== cont ? nextTok : '');
+    } catch {
+      // ignore transient pagination error
+    } finally {
+      if (feedReqTokenRef.current === reqToken) {
+        setFeedMoreLoading(false);
+      }
+    }
+  }, [feedEndpoint, feedMoreLoading, feedNextToken, regionKey, ytInnerTube]);
 
   const getCodecPriority = (mime?: string) => {
     const m = String(mime || '').toLowerCase();
@@ -1973,12 +2412,13 @@ export default function App() {
         a.removeAttribute('src');
       }
       safeSetTime(v, cur);
+      applyGoogleMediaSession();
       v.play().catch(() => {
         v.muted = true;
         v.play().catch(() => {});
       });
     },
-    [safeSetTime]
+    [applyGoogleMediaSession, safeSetTime]
   );
 
   const playAudioOnlyTrack = useCallback(
@@ -2003,9 +2443,33 @@ export default function App() {
       ao.setAttribute('referrerpolicy', 'no-referrer');
       ao.src = fmt.url;
       safeSetTime(ao, cur);
+      applyGoogleMediaSession();
       ao.play().catch(() => {});
     },
-    [safeSetTime]
+    [applyGoogleMediaSession, safeSetTime]
+  );
+
+  const pushCurrentHistory = useCallback(
+    (prev: HistoryEntry[]): HistoryEntry[] => {
+      if (view === 'watch' && videoId) {
+        return [...prev, { view: 'watch', videoId, playlistId: activePlaylistId || undefined }];
+      }
+      if (view === 'channel' && channelId) {
+        return [
+          ...prev,
+          {
+            view: 'channel',
+            channelId,
+            channelParams: channelInfo?.activeParams || '',
+          },
+        ];
+      }
+      if (view === 'playlist' && playlistId) {
+        return [...prev, { view: 'playlist', playlistId }];
+      }
+      return [...prev, { view: 'feed', category, query: activeQuery }];
+    },
+    [activePlaylistId, activeQuery, category, channelId, channelInfo?.activeParams, playlistId, videoId, view]
   );
 
   const openChannel = useCallback(
@@ -2016,22 +2480,7 @@ export default function App() {
     ) => {
       if (!targetChannelId) return;
       if (pushHist) {
-        setHistory((prev) => {
-          if (view === 'watch' && videoId) {
-            return [...prev, { view: 'watch', videoId }];
-          }
-          if (view === 'channel' && channelId) {
-            return [
-              ...prev,
-              {
-                view: 'channel',
-                channelId,
-                channelParams: channelInfo?.activeParams || '',
-              },
-            ];
-          }
-          return [...prev, { view: 'feed', category, query: activeQuery }];
-        });
+        setHistory((prev) => pushCurrentHistory(prev));
       }
 
       const token = ++channelReqTokenRef.current;
@@ -2094,7 +2543,7 @@ export default function App() {
         }
       }
     },
-    [activeQuery, category, channelId, channelInfo?.activeParams, videoId, view, ytInnerTube]
+    [pushCurrentHistory, ytInnerTube]
   );
 
   const loadMoreChannelVideos = useCallback(async () => {
@@ -2108,17 +2557,18 @@ export default function App() {
       const more = extractVideos(data);
       const nextTok = extractContinuationToken(data);
       setChannelVideos((prev) => {
-        const seen = new Set(prev.map((v) => v.videoId));
+        const seen = new Set(prev.map(getItemKey));
         const merged = [...prev];
         for (const item of more) {
-          if (!seen.has(item.videoId)) {
-            seen.add(item.videoId);
+          const k = getItemKey(item);
+          if (!seen.has(k)) {
+            seen.add(k);
             merged.push(item);
           }
         }
         return merged;
       });
-      setChannelNextToken(nextTok !== cont ? nextTok : '');
+      setChannelNextToken(nextTok && nextTok !== cont ? nextTok : '');
     } catch {
       // ignore transient pagination error
     } finally {
@@ -2128,25 +2578,149 @@ export default function App() {
     }
   }, [channelMoreLoading, channelNextToken, ytInnerTube]);
 
-  const openWatch = useCallback(
-    async (vid: string, pushHist = true) => {
+  const openPlaylist = useCallback(
+    async (targetPlaylistId: string, pushHist = true) => {
+      const cleanPlId = targetPlaylistId.replace(/^VL/, '').trim();
+      if (!cleanPlId) return;
       if (pushHist) {
-        setHistory((prev) => {
-          if (view === 'watch' && videoId) {
-            return [...prev, { view: 'watch', videoId }];
-          }
-          if (view === 'channel' && channelId) {
-            return [
-              ...prev,
-              {
-                view: 'channel',
-                channelId,
-                channelParams: channelInfo?.activeParams || '',
+        setHistory((prev) => pushCurrentHistory(prev));
+      }
+
+      const token = ++playlistReqTokenRef.current;
+      try {
+        videoRef.current?.pause();
+        audioRef.current?.pause();
+        audioOnlyRef.current?.pause();
+      } catch {
+        // ignore
+      }
+
+      setView('playlist');
+      setPlaylistId(cleanPlId);
+      setPlaylistLoading(true);
+      setPlaylistError('');
+      setPlaylistVideos([]);
+      setPlaylistNextToken('');
+      setPlaylistDescOpen(false);
+      setPlaylistInfo((prev) =>
+        prev?.playlistId === cleanPlId ? prev : null
+      );
+      window.scrollTo({ top: 0, behavior: 'instant' });
+
+      try {
+        const browseId = cleanPlId.startsWith('VL') ? cleanPlId : `VL${cleanPlId}`;
+        const data = await ytInnerTube('browse', { browseId }, 'WEB').catch(() => null);
+        if (playlistReqTokenRef.current !== token) return;
+
+        let parsed = data
+          ? parsePlaylistBrowse(data, cleanPlId)
+          : {
+              info: {
+                playlistId: cleanPlId,
+                title: 'プレイリスト',
+                author: '',
+                authorId: '',
+                videoCount: '',
+                description: '',
+                thumbnail: '',
               },
-            ];
+              videos: [],
+              nextToken: '',
+            };
+
+        // Mix playlists (RD...) or restricted VL browse fallback to watch `next` endpoint
+        if (parsed.videos.length === 0) {
+          const nextPlData = await ytInnerTube(
+            'next',
+            { playlistId: cleanPlId },
+            'WEB'
+          ).catch(() => null);
+          if (playlistReqTokenRef.current !== token) return;
+          if (nextPlData) {
+            const panel = extractPlaylistPanel(nextPlData);
+            if (panel.items.length > 0) {
+              parsed = {
+                info: {
+                  playlistId: cleanPlId,
+                  title: panel.title || parsed.info.title || 'プレイリスト',
+                  author: panel.author || parsed.info.author || '',
+                  authorId: parsed.info.authorId || '',
+                  videoCount: `${panel.items.length} 本の動画`,
+                  description: parsed.info.description || '',
+                  thumbnail: parsed.info.thumbnail || panel.items[0]?.thumbnail || '',
+                },
+                videos: panel.items,
+                nextToken: '',
+              };
+            }
           }
-          return [...prev, { view: 'feed', category, query: activeQuery }];
-        });
+        }
+
+        setPlaylistInfo(parsed.info);
+        setPlaylistVideos(parsed.videos);
+        setPlaylistNextToken(parsed.nextToken);
+      } catch (err) {
+        if (playlistReqTokenRef.current === token) {
+          setPlaylistError(
+            err instanceof Error
+              ? err.message
+              : 'プレイリストの取得に失敗しました'
+          );
+        }
+      } finally {
+        if (playlistReqTokenRef.current === token) {
+          setPlaylistLoading(false);
+        }
+      }
+    },
+    [pushCurrentHistory, ytInnerTube]
+  );
+
+  const loadMorePlaylistVideos = useCallback(async () => {
+    if (!playlistNextToken || playlistMoreLoading) return;
+    const token = playlistReqTokenRef.current;
+    const cont = playlistNextToken;
+    setPlaylistMoreLoading(true);
+    try {
+      const data = await ytInnerTube('browse', { continuation: cont }, 'WEB');
+      if (playlistReqTokenRef.current !== token) return;
+      const more = extractVideos(data).filter((v) => !v.isPlaylist);
+      const nextTok = extractContinuationToken(data);
+      setPlaylistVideos((prev) => {
+        const seen = new Set(prev.map(getItemKey));
+        const merged = [...prev];
+        for (const item of more) {
+          const k = getItemKey(item);
+          if (!seen.has(k)) {
+            seen.add(k);
+            merged.push(item);
+          }
+        }
+        return merged;
+      });
+      setPlaylistNextToken(nextTok && nextTok !== cont ? nextTok : '');
+    } catch {
+      // ignore transient pagination error
+    } finally {
+      if (playlistReqTokenRef.current === token) {
+        setPlaylistMoreLoading(false);
+      }
+    }
+  }, [playlistMoreLoading, playlistNextToken, ytInnerTube]);
+
+  const openWatch = useCallback(
+    async (
+      vid: string,
+      pushHist = true,
+      opts?: {
+        playlistId?: string;
+        initialQueue?: VideoItem[];
+        queueTitle?: string;
+        preferredMode?: StreamMode;
+      }
+    ) => {
+      if (pushHist) {
+        setHistory((prev) => pushCurrentHistory(prev));
       }
 
       const token = ++watchReqTokenRef.current;
@@ -2161,6 +2735,19 @@ export default function App() {
         // ignore
       }
       resumeTimeRef.current = 0;
+      const targetPlId = opts?.playlistId ? opts.playlistId.replace(/^VL/, '') : '';
+      if (targetPlId) {
+        setActivePlaylistId(targetPlId);
+        if (opts?.queueTitle) setPlaylistQueueTitle(opts.queueTitle);
+        if (opts?.initialQueue && opts.initialQueue.length > 0) {
+          setPlaylistQueue(opts.initialQueue);
+        }
+      } else {
+        setActivePlaylistId('');
+        setPlaylistQueueTitle('');
+        setPlaylistQueue([]);
+      }
+
       setView('watch');
       setVideoId(vid);
       setWatchLoading(true);
@@ -2183,9 +2770,12 @@ export default function App() {
       window.scrollTo({ top: 0, behavior: 'instant' });
 
       try {
+        const nextPayload = targetPlId
+          ? { videoId: vid, playlistId: targetPlId }
+          : { videoId: vid };
         const [info, nextData] = await Promise.all([
           resolveDirectStreams(vid),
-          ytInnerTube('next', { videoId: vid }, 'WEB').catch(() => null),
+          ytInnerTube('next', nextPayload, 'WEB').catch(() => null),
         ]);
 
         if (watchReqTokenRef.current !== token) return;
@@ -2207,15 +2797,45 @@ export default function App() {
         setWatchDesc(vd.shortDescription || meta.description || '概要はありません。');
         setStreamInfo(info);
 
-        if (info && (info.combined.length > 0 || info.hlsManifestUrl)) {
-          setStreamMode('normal');
+        if (targetPlId && nextData) {
+          const panel = extractPlaylistPanel(nextData);
+          if (panel.title) {
+            setPlaylistQueueTitle(panel.title);
+          }
+          if (panel.items.length > 0 && (!opts?.initialQueue || opts.initialQueue.length === 0)) {
+            setPlaylistQueue(panel.items);
+          } else if (panel.items.length > 0 && opts?.initialQueue && opts.initialQueue.length > 0) {
+            // Merge any additional playlist items not already in initialQueue
+            const seenQ = new Set(opts.initialQueue.map((q) => q.videoId));
+            const extra = panel.items.filter((q) => !seenQ.has(q.videoId));
+            if (extra.length > 0) {
+              setPlaylistQueue([...opts.initialQueue, ...extra]);
+            }
+          }
+        }
+
+        const pref = opts?.preferredMode;
+        const canNormal = Boolean(info && (info.combined.length > 0 || info.hlsManifestUrl));
+        const canHq = Boolean(info && info.hqList.length > 0);
+        const canAudio = Boolean(info && info.audioList.length > 0);
+
+        if (pref === 'audio' && canAudio) {
+          setStreamMode('audio');
           setSelectedQualIdx(0);
           setPlaySeq((s) => s + 1);
-        } else if (info && info.hqList.length > 0) {
+        } else if (pref === 'hq' && canHq) {
           setStreamMode('hq');
           setSelectedQualIdx(0);
           setPlaySeq((s) => s + 1);
-        } else if (info && info.audioList.length > 0) {
+        } else if (canNormal) {
+          setStreamMode('normal');
+          setSelectedQualIdx(0);
+          setPlaySeq((s) => s + 1);
+        } else if (canHq) {
+          setStreamMode('hq');
+          setSelectedQualIdx(0);
+          setPlaySeq((s) => s + 1);
+        } else if (canAudio) {
           setStreamMode('audio');
           setSelectedQualIdx(0);
           setPlaySeq((s) => s + 1);
@@ -2225,8 +2845,11 @@ export default function App() {
           );
         }
 
-        // Related
-        let rel = nextData ? extractVideos(nextData) : [];
+        // Related (extract only from secondaryResults so playlist panel videos do not mix in)
+        const secRoot =
+          nextData?.contents?.twoColumnWatchNextResults?.secondaryResults ||
+          nextData;
+        let rel = secRoot ? extractVideos(secRoot) : [];
         let relTok = meta.relatedToken || '';
         if (rel.length === 0 && finalTitle) {
           const sr = await ytInnerTube(
@@ -2240,7 +2863,7 @@ export default function App() {
           }
         }
         if (watchReqTokenRef.current === token) {
-          setRelatedVideos(rel.filter((r) => r.videoId !== vid));
+          setRelatedVideos(rel.filter((r) => r.videoId !== vid && !r.isPlaylist));
           setRelatedNextToken(relTok);
         }
 
@@ -2281,17 +2904,75 @@ export default function App() {
         }
       }
     },
+    [pushCurrentHistory, resolveDirectStreams, ytInnerTube]
+  );
+
+  const playPlaylistOffset = useCallback(
+    (delta: number) => {
+      if (!activePlaylistId || playlistQueue.length === 0) return;
+      const curIdx = playlistQueue.findIndex((q) => q.videoId === videoId);
+      let nextIdx = -1;
+      if (playlistShuffle && delta > 0 && playlistQueue.length > 1) {
+        const candidates = playlistQueue
+          .map((_, i) => i)
+          .filter((i) => i !== curIdx);
+        nextIdx = candidates[Math.floor(Math.random() * candidates.length)];
+      } else if (curIdx === -1) {
+        nextIdx = 0;
+      } else {
+        nextIdx = curIdx + delta;
+        if (nextIdx >= playlistQueue.length) {
+          if (playlistLoop) nextIdx = 0;
+          else return;
+        } else if (nextIdx < 0) {
+          if (playlistLoop) nextIdx = playlistQueue.length - 1;
+          else nextIdx = 0;
+        }
+      }
+      const nextItem = playlistQueue[nextIdx];
+      if (!nextItem?.videoId) return;
+      openWatch(nextItem.videoId, false, {
+        playlistId: activePlaylistId,
+        initialQueue: playlistQueue,
+        queueTitle: playlistQueueTitle,
+        preferredMode: streamMode,
+      });
+    },
     [
-      activeQuery,
-      category,
-      channelId,
-      channelInfo?.activeParams,
-      resolveDirectStreams,
+      activePlaylistId,
+      openWatch,
+      playlistLoop,
+      playlistQueue,
+      playlistQueueTitle,
+      playlistShuffle,
+      streamMode,
       videoId,
-      view,
-      ytInnerTube,
     ]
   );
+
+  const handleTrackEnded = useCallback(() => {
+    if (!activePlaylistId || playlistQueue.length === 0 || !playlistAutoplay) return;
+    playPlaylistOffset(1);
+  }, [activePlaylistId, playPlaylistOffset, playlistAutoplay, playlistQueue.length]);
+
+  useEffect(() => {
+    try {
+      if (!('mediaSession' in navigator)) return;
+      if (view === 'watch' && activePlaylistId && playlistQueue.length > 1) {
+        navigator.mediaSession.setActionHandler('nexttrack', () =>
+          playPlaylistOffset(1)
+        );
+        navigator.mediaSession.setActionHandler('previoustrack', () =>
+          playPlaylistOffset(-1)
+        );
+      } else {
+        navigator.mediaSession.setActionHandler('nexttrack', null);
+        navigator.mediaSession.setActionHandler('previoustrack', null);
+      }
+    } catch {
+      // ignore unsupported handlers
+    }
+  }, [activePlaylistId, playPlaylistOffset, playlistQueue.length, view]);
 
   const loadMoreComments = useCallback(async () => {
     if (!commentNextToken || commentsMoreLoading) return;
@@ -2463,6 +3144,37 @@ export default function App() {
     }
   }, [relatedMoreLoading, relatedNextToken, videoId, ytInnerTube]);
 
+  // Auto-load search results / feed videos when scrolling near bottom
+  useEffect(() => {
+    if (view !== 'feed' || !feedNextToken) return;
+    const el = feedSentinelRef.current;
+    const obs =
+      el && typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              if (entries.some((e) => e.isIntersecting)) {
+                loadMoreFeed();
+              }
+            },
+            { rootMargin: '420px' }
+          )
+        : null;
+    if (obs && el) obs.observe(el);
+
+    const onScroll = () => {
+      if (!feedSentinelRef.current) return;
+      const rect = feedSentinelRef.current.getBoundingClientRect();
+      if (rect.top <= window.innerHeight + 420) {
+        loadMoreFeed();
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      obs?.disconnect();
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, [feedNextToken, loadMoreFeed, view]);
+
   // Auto-load related videos when scrolling near bottom of list
   useEffect(() => {
     if (view !== 'watch' || !relatedNextToken) return;
@@ -2524,6 +3236,37 @@ export default function App() {
       window.removeEventListener('scroll', onScroll);
     };
   }, [channelNextToken, loadMoreChannelVideos, view]);
+
+  // Auto-load playlist videos when scrolling near bottom of playlist view
+  useEffect(() => {
+    if (view !== 'playlist' || !playlistNextToken) return;
+    const el = playlistSentinelRef.current;
+    const obs =
+      el && typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              if (entries.some((e) => e.isIntersecting)) {
+                loadMorePlaylistVideos();
+              }
+            },
+            { rootMargin: '420px' }
+          )
+        : null;
+    if (obs && el) obs.observe(el);
+
+    const onScroll = () => {
+      if (!playlistSentinelRef.current) return;
+      const rect = playlistSentinelRef.current.getBoundingClientRect();
+      if (rect.top <= window.innerHeight + 420) {
+        loadMorePlaylistVideos();
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      obs?.disconnect();
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, [loadMorePlaylistVideos, playlistNextToken, view]);
 
   // Sync video/audio playback when mode/quality/streamInfo changes
   useEffect(() => {
@@ -2606,7 +3349,12 @@ export default function App() {
     const raw = searchInput.trim();
     if (!raw) return;
     const vid = extractVideoIdFromInput(raw);
-    if (vid) {
+    const plId = extractPlaylistIdFromInput(raw);
+    if (vid && plId) {
+      openWatch(vid, true, { playlistId: plId });
+    } else if (plId) {
+      openPlaylist(plId, true);
+    } else if (vid) {
       openWatch(vid, true);
     } else {
       loadFeed({ cat: category, q: raw });
@@ -2621,7 +3369,13 @@ export default function App() {
       return;
     }
     if (prev.view === 'watch' && prev.videoId) {
-      openWatch(prev.videoId, false);
+      openWatch(
+        prev.videoId,
+        false,
+        prev.playlistId ? { playlistId: prev.playlistId } : undefined
+      );
+    } else if (prev.view === 'playlist' && prev.playlistId) {
+      openPlaylist(prev.playlistId, false);
     } else if (prev.view === 'channel' && prev.channelId) {
       openChannel(prev.channelId, prev.channelParams || '', false);
     } else {
@@ -2760,7 +3514,20 @@ export default function App() {
               type="button"
               onClick={() => {
                 if (view === 'watch' && videoId) {
-                  openWatch(videoId, false);
+                  openWatch(
+                    videoId,
+                    false,
+                    activePlaylistId
+                      ? {
+                          playlistId: activePlaylistId,
+                          initialQueue: playlistQueue,
+                          queueTitle: playlistQueueTitle,
+                          preferredMode: streamMode,
+                        }
+                      : undefined
+                  );
+                } else if (view === 'playlist' && playlistId) {
+                  openPlaylist(playlistId, false);
                 } else if (view === 'channel' && channelId) {
                   openChannel(channelId, channelInfo?.activeParams || '', false);
                 } else {
@@ -2844,85 +3611,118 @@ export default function App() {
               動画が見つかりませんでした。
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-              {videos.map((v, idx) => {
-                const numStr = String(idx + 1).padStart(2, '0');
-                const metaLine = [v.views || '0 回視聴', v.published]
-                  .filter(Boolean)
-                  .join(' • ');
-                return (
-                  <div
-                    key={v.videoId}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => openWatch(v.videoId, true)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        openWatch(v.videoId, true);
-                      }
-                    }}
-                    className="text-left bg-[#18202c] border border-white/[0.08] hover:border-[#ff7b1c]/40 rounded-xl overflow-hidden flex flex-col transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer"
-                  >
-                    <div className="relative w-full aspect-video bg-[#0a0e14] overflow-hidden">
-                      <Base64Img
-                        src={v.thumbnail}
-                        alt={v.title}
-                        fallbackVideoId={v.videoId}
-                        fetchImage={fetchImageBase64}
-                        className="absolute inset-0 w-full h-full object-cover block"
-                      />
-                      {v.isLive ? (
-                        <span className="absolute top-1.5 left-1.5 bg-[#ef4444] text-white text-[11px] font-extrabold px-1.5 py-0.5 rounded-md tracking-wide">
-                          LIVE {numStr}
-                        </span>
-                      ) : (
-                        <span className="absolute top-1.5 left-1.5 bg-[#0f141b]/85 text-[#f8fafc] text-xs font-bold tabular-nums px-1.5 py-0.5 rounded-md border border-white/10">
-                          {numStr}
-                        </span>
-                      )}
-                      {v.duration && !v.isLive && (
-                        <span className="absolute right-1.5 bottom-1.5 bg-[#0a0e14]/85 text-white text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded">
-                          {v.duration}
-                        </span>
-                      )}
-                    </div>
-                    <div className="p-2.5 sm:p-3 flex flex-col gap-1.5 flex-1 w-full">
-                      <h3 className="text-[13.5px] sm:text-sm font-bold leading-snug text-[#f1f5f9] line-clamp-2">
-                        {v.title}
-                      </h3>
-                      {v.channelId ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openChannel(v.channelId!, 'EgZ2aWRlb3PyBgQKAjoA', true);
-                          }}
-                          className="inline-flex items-center gap-1.5 text-left text-xs font-medium text-[#2dd4bf] hover:underline truncate cursor-pointer w-fit max-w-full"
-                        >
-                          {v.channelAvatar && (
-                            <Base64Img
-                              src={v.channelAvatar}
-                              alt={v.channelName}
-                              fetchImage={fetchImageBase64}
-                              className="w-4 h-4 rounded-full object-cover shrink-0"
-                            />
-                          )}
-                          <span className="truncate">{v.channelName}</span>
-                        </button>
-                      ) : (
-                        <p className="text-xs font-medium text-[#2dd4bf] truncate">
-                          {v.channelName}
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+                {videos.map((v, idx) => {
+                  const numStr = String(idx + 1).padStart(2, '0');
+                  const metaLine = v.isPlaylist
+                    ? 'プレイリスト'
+                    : [v.views || '0 回視聴', v.published]
+                        .filter(Boolean)
+                        .join(' • ');
+                  const handleItemOpen = () => {
+                    if (v.isPlaylist && v.playlistId) {
+                      openPlaylist(v.playlistId, true);
+                    } else {
+                      openWatch(v.videoId, true);
+                    }
+                  };
+                  return (
+                    <div
+                      key={getItemKey(v)}
+                      role="button"
+                      tabIndex={0}
+                      onClick={handleItemOpen}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleItemOpen();
+                        }
+                      }}
+                      className="text-left bg-[#18202c] border border-white/[0.08] hover:border-[#ff7b1c]/40 rounded-xl overflow-hidden flex flex-col transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer"
+                    >
+                      <div className="relative w-full aspect-video bg-[#0a0e14] overflow-hidden">
+                        <Base64Img
+                          src={v.thumbnail}
+                          alt={v.title}
+                          fallbackVideoId={v.videoId.length === 11 ? v.videoId : undefined}
+                          fetchImage={fetchImageBase64}
+                          className="absolute inset-0 w-full h-full object-cover block"
+                        />
+                        {v.isPlaylist ? (
+                          <span className="absolute top-1.5 left-1.5 bg-[#0f141b]/90 text-[#2dd4bf] text-[10.5px] font-extrabold px-1.5 py-0.5 rounded-md border border-[#2dd4bf]/40 inline-flex items-center gap-1">
+                            <ListMusic className="w-3 h-3" />
+                            <span>PLAYLIST</span>
+                          </span>
+                        ) : v.isLive ? (
+                          <span className="absolute top-1.5 left-1.5 bg-[#ef4444] text-white text-[11px] font-extrabold px-1.5 py-0.5 rounded-md tracking-wide">
+                            LIVE {numStr}
+                          </span>
+                        ) : (
+                          <span className="absolute top-1.5 left-1.5 bg-[#0f141b]/85 text-[#f8fafc] text-xs font-bold tabular-nums px-1.5 py-0.5 rounded-md border border-white/10">
+                            {numStr}
+                          </span>
+                        )}
+                        {v.duration && !v.isLive && (
+                          <span className="absolute right-1.5 bottom-1.5 bg-[#0a0e14]/85 text-white text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded inline-flex items-center gap-1">
+                            {v.isPlaylist && <ListMusic className="w-3 h-3 text-[#2dd4bf]" />}
+                            <span>{v.duration}</span>
+                          </span>
+                        )}
+                      </div>
+                      <div className="p-2.5 sm:p-3 flex flex-col gap-1.5 flex-1 w-full">
+                        <h3 className="text-[13.5px] sm:text-sm font-bold leading-snug text-[#f1f5f9] line-clamp-2">
+                          {v.title}
+                        </h3>
+                        {v.channelId ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openChannel(v.channelId!, 'EgZ2aWRlb3PyBgQKAjoA', true);
+                            }}
+                            className="inline-flex items-center gap-1.5 text-left text-xs font-medium text-[#2dd4bf] hover:underline truncate cursor-pointer w-fit max-w-full"
+                          >
+                            {v.channelAvatar && (
+                              <Base64Img
+                                src={v.channelAvatar}
+                                alt={v.channelName}
+                                fetchImage={fetchImageBase64}
+                                className="w-4 h-4 rounded-full object-cover shrink-0"
+                              />
+                            )}
+                            <span className="truncate">{v.channelName}</span>
+                          </button>
+                        ) : (
+                          <p className="text-xs font-medium text-[#2dd4bf] truncate">
+                            {v.channelName}
+                          </p>
+                        )}
+                        <p className="text-[11.5px] text-[#94a3b8] truncate tabular-nums">
+                          {metaLine}
                         </p>
-                      )}
-                      <p className="text-[11.5px] text-[#94a3b8] truncate tabular-nums">
-                        {metaLine}
-                      </p>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+
+              {feedNextToken && (
+                <div
+                  ref={feedSentinelRef}
+                  className="mt-5 flex justify-center"
+                >
+                  <button
+                    type="button"
+                    onClick={loadMoreFeed}
+                    disabled={feedMoreLoading}
+                    className="h-9 px-5 rounded-lg bg-[#18202c] hover:bg-[#273245] border border-white/[0.08] text-xs font-semibold text-[#f1f5f9] cursor-pointer disabled:opacity-60"
+                  >
+                    {feedMoreLoading ? '読み込み中...' : 'さらに表示'}
+                  </button>
+                </div>
+              )}
+            </>
           )
         ) : view === 'channel' ? (
           /* Channel / Account View */
@@ -3071,37 +3871,54 @@ export default function App() {
                 ) : (
                   <>
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-                      {channelVideos.map((v) => (
-                        <button
-                          key={v.videoId}
-                          type="button"
-                          onClick={() => openWatch(v.videoId, true)}
-                          className="text-left bg-[#18202c] border border-white/[0.08] hover:border-[#ff7b1c]/40 rounded-xl overflow-hidden flex flex-col transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer"
-                        >
-                          <div className="relative w-full aspect-video bg-[#0a0e14] overflow-hidden">
-                            <Base64Img
-                              src={v.thumbnail}
-                              alt={v.title}
-                              fallbackVideoId={v.videoId}
-                              fetchImage={fetchImageBase64}
-                              className="absolute inset-0 w-full h-full object-cover block"
-                            />
-                            {v.duration && !v.isLive && (
-                              <span className="absolute right-1.5 bottom-1.5 bg-[#0a0e14]/85 text-white text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded">
-                                {v.duration}
-                              </span>
-                            )}
-                          </div>
-                          <div className="p-2.5 sm:p-3 flex flex-col gap-1 flex-1 w-full">
-                            <h3 className="text-[13.5px] sm:text-sm font-bold leading-snug text-[#f1f5f9] line-clamp-2">
-                              {v.title}
-                            </h3>
-                            <p className="text-[11.5px] text-[#94a3b8] truncate tabular-nums">
-                              {[v.views, v.published].filter(Boolean).join(' • ')}
-                            </p>
-                          </div>
-                        </button>
-                      ))}
+                      {channelVideos.map((v) => {
+                        const openItem = () => {
+                          if (v.isPlaylist && v.playlistId) {
+                            openPlaylist(v.playlistId, true);
+                          } else {
+                            openWatch(v.videoId, true);
+                          }
+                        };
+                        return (
+                          <button
+                            key={getItemKey(v)}
+                            type="button"
+                            onClick={openItem}
+                            className="text-left bg-[#18202c] border border-white/[0.08] hover:border-[#ff7b1c]/40 rounded-xl overflow-hidden flex flex-col transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer"
+                          >
+                            <div className="relative w-full aspect-video bg-[#0a0e14] overflow-hidden">
+                              <Base64Img
+                                src={v.thumbnail}
+                                alt={v.title}
+                                fallbackVideoId={v.videoId.length === 11 ? v.videoId : undefined}
+                                fetchImage={fetchImageBase64}
+                                className="absolute inset-0 w-full h-full object-cover block"
+                              />
+                              {v.isPlaylist && (
+                                <span className="absolute top-1.5 left-1.5 bg-[#0f141b]/90 text-[#2dd4bf] text-[10.5px] font-extrabold px-1.5 py-0.5 rounded-md border border-[#2dd4bf]/40 inline-flex items-center gap-1">
+                                  <ListMusic className="w-3 h-3" />
+                                  <span>PLAYLIST</span>
+                                </span>
+                              )}
+                              {v.duration && !v.isLive && (
+                                <span className="absolute right-1.5 bottom-1.5 bg-[#0a0e14]/85 text-white text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded">
+                                  {v.duration}
+                                </span>
+                              )}
+                            </div>
+                            <div className="p-2.5 sm:p-3 flex flex-col gap-1 flex-1 w-full">
+                              <h3 className="text-[13.5px] sm:text-sm font-bold leading-snug text-[#f1f5f9] line-clamp-2">
+                                {v.title}
+                              </h3>
+                              <p className="text-[11.5px] text-[#94a3b8] truncate tabular-nums">
+                                {v.isPlaylist
+                                  ? 'プレイリスト'
+                                  : [v.views, v.published].filter(Boolean).join(' • ')}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
 
                     {channelNextToken && (
@@ -3126,6 +3943,232 @@ export default function App() {
               </div>
             )}
           </div>
+        ) : view === 'playlist' ? (
+          /* Playlist View */
+          <div>
+            {playlistLoading && !playlistInfo ? (
+              <div className="space-y-4 animate-pulse">
+                <div className="h-40 bg-[#18202c] rounded-xl border border-white/[0.08]" />
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="h-20 bg-[#18202c] rounded-xl border border-white/[0.08]"
+                  />
+                ))}
+              </div>
+            ) : playlistError && playlistVideos.length === 0 ? (
+              <div className="bg-[#18202c] border border-white/[0.08] rounded-xl p-6 text-center max-w-lg mx-auto my-8">
+                <p className="font-bold mb-2">プレイリストの読み込みに失敗しました</p>
+                <p className="text-xs text-[#94a3b8] mb-4">{playlistError}</p>
+                <button
+                  type="button"
+                  onClick={() => openPlaylist(playlistId, false)}
+                  className="px-4 py-2 rounded-lg bg-[#ff7b1c] text-[#111827] text-sm font-bold cursor-pointer"
+                >
+                  再試行
+                </button>
+              </div>
+            ) : (
+              <div>
+                <div className="bg-[#18202c] border border-white/[0.08] rounded-xl p-4 mb-5 flex flex-col sm:flex-row gap-4 items-start">
+                  <div className="relative w-full sm:w-64 aspect-video rounded-lg overflow-hidden bg-[#0a0e14] border border-white/[0.1] shrink-0">
+                    {(playlistInfo?.thumbnail || playlistVideos[0]?.thumbnail) && (
+                      <Base64Img
+                        src={playlistInfo?.thumbnail || playlistVideos[0]?.thumbnail}
+                        alt={playlistInfo?.title || 'プレイリスト'}
+                        fallbackVideoId={playlistVideos[0]?.videoId}
+                        fetchImage={fetchImageBase64}
+                        className="absolute inset-0 w-full h-full object-cover block"
+                      />
+                    )}
+                    <span className="absolute right-1.5 bottom-1.5 bg-[#0a0e14]/85 text-[#2dd4bf] text-[11px] font-bold px-2 py-0.5 rounded inline-flex items-center gap-1">
+                      <ListMusic className="w-3 h-3" />
+                      <span>{playlistInfo?.videoCount || `${playlistVideos.length} 本の動画`}</span>
+                    </span>
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2dd4bf] mb-1">
+                      <ListMusic className="w-3.5 h-3.5" />
+                      <span>プレイリスト</span>
+                    </div>
+                    <h1 className="text-lg sm:text-2xl font-extrabold text-[#f1f5f9] break-words">
+                      {playlistInfo?.title || 'プレイリスト'}
+                    </h1>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-[13px] text-[#94a3b8] mt-1.5">
+                      {playlistInfo?.author &&
+                        (playlistInfo.authorId ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openChannel(
+                                playlistInfo.authorId!,
+                                'EgZ2aWRlb3PyBgQKAjoA',
+                                true
+                              )
+                            }
+                            className="text-[#2dd4bf] font-semibold hover:underline cursor-pointer"
+                          >
+                            {playlistInfo.author}
+                          </button>
+                        ) : (
+                          <span className="text-[#2dd4bf] font-semibold">
+                            {playlistInfo.author}
+                          </span>
+                        ))}
+                      {playlistInfo?.videoCount && (
+                        <span>{playlistInfo.videoCount}</span>
+                      )}
+                    </div>
+
+                    {playlistInfo?.description && (
+                      <div className="mt-2">
+                        <button
+                          type="button"
+                          onClick={() => setPlaylistDescOpen((o) => !o)}
+                          className="text-xs text-[#94a3b8] hover:text-[#f1f5f9] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>
+                            {playlistDescOpen ? '概要を閉じる' : '概要を表示'}
+                          </span>
+                          {playlistDescOpen ? (
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        {playlistDescOpen && (
+                          <p className="mt-1.5 text-xs text-[#cbd5e1] whitespace-pre-wrap break-words leading-relaxed">
+                            {playlistInfo.description}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2.5 mt-4">
+                      <button
+                        type="button"
+                        disabled={playlistVideos.length === 0}
+                        onClick={() => {
+                          if (!playlistVideos[0]) return;
+                          openWatch(playlistVideos[0].videoId, true, {
+                            playlistId,
+                            initialQueue: playlistVideos,
+                            queueTitle: playlistInfo?.title || 'プレイリスト',
+                            preferredMode: 'normal',
+                          });
+                        }}
+                        className="h-9 px-4 rounded-lg bg-[#ff7b1c] hover:bg-[#ff8c38] text-[#111827] text-xs sm:text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        <span>すべて再生</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={playlistVideos.length === 0}
+                        onClick={() => {
+                          if (!playlistVideos[0]) return;
+                          openWatch(playlistVideos[0].videoId, true, {
+                            playlistId,
+                            initialQueue: playlistVideos,
+                            queueTitle: playlistInfo?.title || 'プレイリスト',
+                            preferredMode: 'audio',
+                          });
+                        }}
+                        className="h-9 px-4 rounded-lg bg-[#1e2736] hover:bg-[#273245] border border-white/[0.1] text-[#f1f5f9] text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Headphones className="w-3.5 h-3.5 text-[#ff7b1c]" />
+                        <span>音声で連続再生</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {playlistVideos.length === 0 ? (
+                  <div className="py-10 text-center text-sm text-[#94a3b8]">
+                    再生できる動画が見つかりませんでした。
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {playlistVideos.map((v, idx) => (
+                      <div
+                        key={`${v.videoId}-${idx}`}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() =>
+                          openWatch(v.videoId, true, {
+                            playlistId,
+                            initialQueue: playlistVideos,
+                            queueTitle: playlistInfo?.title || 'プレイリスト',
+                          })
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            openWatch(v.videoId, true, {
+                              playlistId,
+                              initialQueue: playlistVideos,
+                              queueTitle: playlistInfo?.title || 'プレイリスト',
+                            });
+                          }
+                        }}
+                        className="flex items-center gap-3 bg-[#18202c] border border-white/[0.08] hover:border-[#ff7b1c]/40 rounded-xl p-2 transition-colors cursor-pointer"
+                      >
+                        <span className="w-6 text-center text-xs font-bold text-[#94a3b8] tabular-nums shrink-0">
+                          {idx + 1}
+                        </span>
+                        <div className="relative w-32 sm:w-40 aspect-video rounded-lg overflow-hidden bg-[#0a0e14] shrink-0">
+                          <Base64Img
+                            src={v.thumbnail}
+                            alt={v.title}
+                            fallbackVideoId={v.videoId}
+                            fetchImage={fetchImageBase64}
+                            className="absolute inset-0 w-full h-full object-cover block"
+                          />
+                          {v.duration && !v.isLive && (
+                            <span className="absolute right-1 bottom-1 bg-[#0a0e14]/85 text-white text-[10px] font-semibold tabular-nums px-1 py-0.5 rounded">
+                              {v.duration}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0 flex flex-col gap-1">
+                          <p className="text-[13px] sm:text-sm font-bold text-[#f1f5f9] line-clamp-2 leading-snug">
+                            {v.title}
+                          </p>
+                          <p className="text-xs text-[#2dd4bf] truncate">
+                            {v.channelName}
+                          </p>
+                          {(v.views || v.published) && (
+                            <p className="text-[11px] text-[#94a3b8] truncate tabular-nums">
+                              {[v.views, v.published].filter(Boolean).join(' • ')}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+
+                    {playlistNextToken && (
+                      <div
+                        ref={playlistSentinelRef}
+                        className="mt-4 flex justify-center"
+                      >
+                        <button
+                          type="button"
+                          onClick={loadMorePlaylistVideos}
+                          disabled={playlistMoreLoading}
+                          className="h-9 px-5 rounded-lg bg-[#18202c] hover:bg-[#273245] border border-white/[0.08] text-xs font-semibold text-[#f1f5f9] cursor-pointer disabled:opacity-60"
+                        >
+                          {playlistMoreLoading
+                            ? '読み込み中...'
+                            : 'さらに表示'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         ) : (
           /* Watch View */
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start">
@@ -3139,6 +4182,7 @@ export default function App() {
                   playsInline
                   className={streamMode === 'audio' ? 'hidden' : 'w-full h-full bg-black block'}
                   onPlay={() => {
+                    applyGoogleMediaSession();
                     const v = videoRef.current;
                     const a = audioRef.current;
                     if (v && a && activeAudioUrlRef.current && a.src) {
@@ -3152,6 +4196,7 @@ export default function App() {
                       a.play().catch(() => {});
                     }
                   }}
+                  onEnded={handleTrackEnded}
                   onPause={() => {
                     if (activeAudioUrlRef.current) audioRef.current?.pause();
                   }}
@@ -3278,6 +4323,8 @@ export default function App() {
                     controls
                     autoPlay
                     className="relative z-10 w-full h-10"
+                    onPlay={() => applyGoogleMediaSession()}
+                    onEnded={handleTrackEnded}
                     onError={() => {
                       if (streamMode !== 'audio' || !streamInfo) return;
                       const nextIdx = selectedQualIdx + 1;
@@ -3401,7 +4448,21 @@ export default function App() {
 
                   <button
                     type="button"
-                    onClick={() => videoId && openWatch(videoId, false)}
+                    onClick={() =>
+                      videoId &&
+                      openWatch(
+                        videoId,
+                        false,
+                        activePlaylistId
+                          ? {
+                              playlistId: activePlaylistId,
+                              initialQueue: playlistQueue,
+                              queueTitle: playlistQueueTitle,
+                              preferredMode: streamMode,
+                            }
+                          : undefined
+                      )
+                    }
                     title="再取得"
                     aria-label="再取得"
                     className="w-8.5 h-8.5 rounded-lg bg-[#1e2736] hover:bg-[#273245] border border-white/[0.08] text-[#94a3b8] hover:text-[#f1f5f9] inline-flex items-center justify-center cursor-pointer"
@@ -3645,7 +4706,7 @@ export default function App() {
                                         type="button"
                                         onClick={() => loadMoreReplies(c.id)}
                                         disabled={c.repliesLoading}
-                                        className="text-xs font-semibold text-[#ff7b1c] hover:text-[#ff8c38] cursor-pointer disabled:opacity-60"
+                                        className="h-8 px-3 rounded-lg bg-[#18202c] hover:bg-[#273245] border border-white/[0.08] text-xs font-semibold text-[#ff7b1c] hover:text-[#ff8c38] cursor-pointer disabled:opacity-60 inline-flex items-center"
                                       >
                                         {c.repliesLoading
                                           ? '読み込み中...'
@@ -3680,11 +4741,152 @@ export default function App() {
               </div>
             </div>
 
-            {/* Related Videos */}
-            <div>
-              <h2 className="text-base font-bold text-[#f1f5f9] mb-3">
-                関連動画
-              </h2>
+            {/* Right Column: Playlist Queue + Related Videos */}
+            <div className="space-y-5">
+              {activePlaylistId && playlistQueue.length > 0 && (
+                <div className="bg-[#18202c] border border-white/[0.08] rounded-xl overflow-hidden">
+                  <div className="p-3 border-b border-white/[0.08] flex flex-col gap-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openPlaylist(activePlaylistId, true)}
+                        className="text-left min-w-0 cursor-pointer group"
+                      >
+                        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#2dd4bf]">
+                          <ListMusic className="w-3.5 h-3.5" />
+                          <span>プレイリスト再生中</span>
+                          <span className="text-[#94a3b8] tabular-nums">
+                            ({Math.max(1, playlistQueue.findIndex((q) => q.videoId === videoId) + 1)} / {playlistQueue.length})
+                          </span>
+                        </div>
+                        <p className="text-sm font-bold text-[#f1f5f9] group-hover:underline truncate mt-0.5">
+                          {playlistQueueTitle || 'プレイリスト'}
+                        </p>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => playPlaylistOffset(-1)}
+                        title="前の動画"
+                        className="h-8 px-2.5 rounded-lg bg-[#1e2736] hover:bg-[#273245] border border-white/[0.08] text-xs font-semibold text-[#f1f5f9] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <SkipBack className="w-3.5 h-3.5" />
+                        <span>前へ</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => playPlaylistOffset(1)}
+                        title="次の動画"
+                        className="h-8 px-2.5 rounded-lg bg-[#1e2736] hover:bg-[#273245] border border-white/[0.08] text-xs font-semibold text-[#f1f5f9] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <span>次へ</span>
+                        <SkipForward className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPlaylistAutoplay((a) => !a)}
+                        className={`h-8 px-2.5 rounded-lg border text-xs font-semibold cursor-pointer ${
+                          playlistAutoplay
+                            ? 'bg-[#ff7b1c] text-[#111827] border-[#ff7b1c]'
+                            : 'bg-[#1e2736] text-[#94a3b8] border-white/[0.08]'
+                        }`}
+                      >
+                        連続 {playlistAutoplay ? 'ON' : 'OFF'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPlaylistLoop((l) => !l)}
+                        title="ループ再生"
+                        className={`w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer ${
+                          playlistLoop
+                            ? 'bg-[#2dd4bf]/20 text-[#2dd4bf] border-[#2dd4bf]/40'
+                            : 'bg-[#1e2736] text-[#94a3b8] border-white/[0.08]'
+                        }`}
+                      >
+                        <Repeat className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPlaylistShuffle((s) => !s)}
+                        title="シャッフル再生"
+                        className={`w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer ${
+                          playlistShuffle
+                            ? 'bg-[#2dd4bf]/20 text-[#2dd4bf] border-[#2dd4bf]/40'
+                            : 'bg-[#1e2736] text-[#94a3b8] border-white/[0.08]'
+                        }`}
+                      >
+                        <Shuffle className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="max-h-[340px] overflow-y-auto divide-y divide-white/[0.05]">
+                    {playlistQueue.map((q, idx) => {
+                      const isCurrent = q.videoId === videoId;
+                      return (
+                        <button
+                          key={`${q.videoId}-${idx}`}
+                          type="button"
+                          onClick={() =>
+                            openWatch(q.videoId, false, {
+                              playlistId: activePlaylistId,
+                              initialQueue: playlistQueue,
+                              queueTitle: playlistQueueTitle,
+                              preferredMode: streamMode,
+                            })
+                          }
+                          className={`w-full text-left flex items-center gap-2.5 p-2 transition-colors cursor-pointer ${
+                            isCurrent
+                              ? 'bg-[#ff7b1c]/15 border-l-2 border-l-[#ff7b1c]'
+                              : 'hover:bg-white/[0.04]'
+                          }`}
+                        >
+                          <span
+                            className={`w-5 text-center text-[11px] font-bold tabular-nums shrink-0 ${
+                              isCurrent ? 'text-[#ff7b1c]' : 'text-[#64748b]'
+                            }`}
+                          >
+                            {isCurrent ? '▶' : idx + 1}
+                          </span>
+                          <div className="relative w-20 aspect-video rounded overflow-hidden bg-[#0a0e14] shrink-0">
+                            <Base64Img
+                              src={q.thumbnail}
+                              alt={q.title}
+                              fallbackVideoId={q.videoId}
+                              fetchImage={fetchImageBase64}
+                              className="absolute inset-0 w-full h-full object-cover block"
+                            />
+                            {q.duration && (
+                              <span className="absolute right-0.5 bottom-0.5 bg-[#0a0e14]/85 text-white text-[9.5px] font-semibold tabular-nums px-1 rounded">
+                                {q.duration}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p
+                              className={`text-xs font-bold leading-snug line-clamp-2 ${
+                                isCurrent ? 'text-[#ff7b1c]' : 'text-[#f1f5f9]'
+                              }`}
+                            >
+                              {q.title}
+                            </p>
+                            <p className="text-[11px] text-[#94a3b8] truncate mt-0.5">
+                              {q.channelName}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <h2 className="text-base font-bold text-[#f1f5f9] mb-3">
+                  関連動画
+                </h2>
               {watchLoading && relatedVideos.length === 0 ? (
                 <p className="text-[13px] text-[#94a3b8]">読み込み中...</p>
               ) : relatedVideos.length === 0 ? (
@@ -3771,6 +4973,7 @@ export default function App() {
                   )}
                 </div>
               )}
+              </div>
             </div>
           </div>
         )}
